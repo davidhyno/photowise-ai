@@ -18,9 +18,9 @@ All analysis runs **100% locally inside your browser** (desktop or mobile). Your
 
 * **Single-Photo Deep Report:** Displays a live luminance histogram (with clipping breakdown and target markers), 7 weighted criteria, detected strengths, and actionable improvement tips.
 
-* **Tonal Adjustment Advisor & `Preview Fix`:** Estimates concrete **Shadows**, **Midtones (EV & level shift)**, and **Highlights** slider offsets and lets you preview a non-destructive auto-tone simulation without altering the original score.
+* **Tonal Adjustment Advisor & Live `Preview Fix` Re-Scoring:** Estimates concrete **Shadows**, **Midtones (EV & level shift)**, and **Highlights** slider offsets, re-runs the exact pixel scoring engine on the simulated image, and displays the real **Original vs. Fixed** Quality Score, histogram, and 7-bar breakdown without modifying your original file or score.
 
-* **Multi-Photo Comparison (2–5 shots):** Ranks similar shots side by side, crowns a **#1 Recommended Pick**, and explains why it outperformed the runner-up.
+* **Multi-Photo Comparison (2–5 shots):** Ranks similar shots side by side, crowns a **#1 Recommended Pick**, explains why it outperformed the runner-up, and shows a projected post-fix score hint (`→ Y (+diff)`) under the **Overall** column for compliant shots.
 
 * **Installable PWA:** Includes embedded SVG/PNG icons and a dynamic manifest so it can be added to the iPhone or Android home screen for full-screen use.
 
@@ -34,13 +34,13 @@ All analysis runs **100% locally inside your browser** (desktop or mobile). Your
 
 2. **Single-Photo Mode vs. Multi-Photo Comparison**
 
-   * **With 1 photo (*Single-Photo Deep Report*):** you receive a full breakdown featuring the luminance histogram, suggested **Shadows / Midtones / Highlights** adjustments (with the **Preview Fix** toggle), all 7 weighted scores, and actionable tips.
+   * **With 1 photo (*Single-Photo Deep Report*):** you receive a full breakdown featuring the luminance histogram, suggested **Shadows / Midtones / Highlights** adjustments, all 7 weighted scores, and actionable tips. Click **Preview Fix** to simulate the tonal curve and see the real recalculated Quality Score and before/after point difference.
 
-   * **With 2–5 photos (*Multi-Photo Comparison*):** the **Ranked Photo Quality Leaderboard** automatically appears at the top, comparing all shots side by side and selecting the **#1 Recommended Pick**.
+   * **With 2–5 photos (*Multi-Photo Comparison*):** the **Ranked Photo Quality Leaderboard** automatically appears at the top, comparing all shots side by side and selecting the **#1 Recommended Pick**. Original scores determine the ranking order, while compliant shots with a tonal gain also display a projected score hint (for example, `→ 80 (+9)`) beneath their **Overall** score.
 
 3. **Review or Adjust the Category (*Scene Category Override*)**
 
-   * The built-in AI Vision engine automatically detects whether you photographed food, an interior, or an exterior. You can click any of the 4 category buttons on the left panel at any time to override the scene type manually and recalculate both the scores and the tonal targets.
+   * The built-in AI Vision engine automatically detects whether you photographed food, an interior, or an exterior. You can click any of the 4 category buttons on the left panel at any time to override the scene type manually and recalculate the scores, tonal targets, and simulated preview impact.
 
 4. **Verify Guideline Compliance (*Guideline Compliance Check*)**
 
@@ -58,7 +58,7 @@ All analysis runs **100% locally inside your browser** (desktop or mobile). Your
 
 ### Histogram, Tonal Advisor & Technical Metrics
 
-* **Luminance Tonal Histogram:** Shows how light is distributed across your photo:
+* **Luminance Tonal Histogram:** Shows how light is distributed across your photo (when **Preview Fix** is enabled, a **`Fixed`** badge appears and stats compare *Mean* and *Clip* against the original values with `was ...`):
 
   * **Shadows (0):** Darkest areas and deep shadows (left side, luminance 0–63).
 
@@ -78,7 +78,17 @@ All analysis runs **100% locally inside your browser** (desktop or mobile). Your
 
   * **Highlights (255):** Suggested adjustment (-85 to +60 within the standard -100 to +100 scale) to recover clipped bright regions or add lift to dull whites, alongside the highlight area share and white clipping %.
 
-* **`Preview Fix` / `Show Original`:** Toggle button above the tonal adjustment cards that renders a non-destructive preview of the recommended tone curve directly on the displayed image (`Auto-Tone Preview • Original Score Kept`). It never modifies your file or changes its original weighted score.
+* **Score Impact Bar (`Score with suggested fixes`):** Shown above the tonal cards, it previews the exact point gain or drop (for example, `71 → 80 (+9 pts)`) and any status change before you toggle preview mode. On non-compliant photos, it reports **Cap 58 active** alongside the *uncapped* tonal effect.
+
+* **`Preview Fix` / `Show Original` & Clickable Score Delta Pill:** Toggle button (also triggered via the **`With Fixes`** / **`vs Original`** pill beside the status badge) that renders a non-destructive auto-tone preview and switches the UI to show the recalculated evaluation while preserving the original file and score:
+
+  * Tags the image preview with **`Auto-Tone Preview • Score X → Y`**.
+
+  * Updates the hero **PhotoWise Quality Score**, status badge, summary line, and **`vs Original`** comparison pill.
+
+  * Redraws the **luminance histogram** from the adjusted pixel data.
+
+  * Updates all **7 weighted bars** (`7 Criteria • Fixed vs Original`) with exact before/after point differences (for example, `(+28 vs 54)`) and vertical dark reference ticks marking the original score on each bar.
 
 * **Laplacian Edge Sharpness:** Mathematical measure of edge crispness; higher variance indicates sharper focus and cleaner fine detail.
 
@@ -134,7 +144,7 @@ $$
 \text{Score} = 0.20\,T + 0.15\,S + 0.15\,E + 0.15\,C + 0.10\,\text{Col} + 0.10\,R + 0.15\,U
 $$
 
-#### Tonal Adjustment Estimator & Non-Destructive Preview
+#### Tonal Adjustment Estimator & Live Score Simulation (`Preview Fix`)
 
 To turn the histogram into actionable editing numbers, the analyzer also extracts luminance percentiles (**p5** black point, **p50** median, **p95** white point) together with separate **Blacks** (0–5) and **Whites** (250–255) clipping rates:
 
@@ -142,9 +152,11 @@ To turn the histogram into actionable editing numbers, the analyzer also extract
 
 * **Midtones (EV):** Compares a blended reference brightness (65% mean luminance + 35% median **p50**) against the scene target (**128** outdoor/food/general, **116** interior) using a logarithmic EV stop estimate, scaled down automatically when clipping on the opposite end exceeds 3.5%.
 
-* **256-Entry Perceptual LUT (`Preview Fix`):** Clicking **Preview Fix** builds a smooth luminance curve in browser memory blending ratio and additive RGB adjustments to keep colors natural while keeping the original score untouched.
+* **256-Entry Perceptual LUT & Real Re-Scoring:** Rather than guessing a score boost, **PhotoWise AI** builds a smooth 256-entry luminance curve in memory (blending ratio and additive RGB adjustments to preserve natural color) and **re-runs the exact same pixel analysis and 7-criterion scoring engine** on the adjusted image pixels (cached per scene category). This keeps the original score intact while measuring real before/after differences across the histogram, all 7 criteria, overall score, and status badge.
 
-* **Dynamic Tips:** Whenever a meaningful offset is recommended (Shadows or Highlights of at least ±12, or Midtones of at least ±0.2 EV), the exact numbers also appear inside **Issues & Improvement Tips**.
+* **Compliance Cap Awareness:** Non-compliant shots remain capped at 58/100 in preview mode as well, while the impact bar separately reports the *uncapped* tonal effect so lighting improvements stay transparent.
+
+* **Dynamic Tips:** Whenever a meaningful offset is recommended (Shadows or Highlights of at least ±12, or Midtones of at least ±0.2 EV), the exact numbers also appear inside **Issues & Improvement Tips**—and update to reflect any minor residual tweaks during **Preview Fix**.
 
 ### Stage 3: Ranking Multiple Photos
 
@@ -152,7 +164,7 @@ When **2 to 5 shots** are uploaded, the ranking engine applies three rules:
 
 1. **Guideline Compliance Priority:** Photos failing any compliance check are capped at 58/100 and ranked below compliant images.
 
-2. **Direct Weighted Score Ranking:** Among compliant shots, the highest **PhotoWise Quality Score** earns the **#1** spot.
+2. **Direct Weighted Score Ranking:** Among compliant shots, the highest original **PhotoWise Quality Score** earns the **#1** spot. Post-fix scores appear strictly as projected hints (`→ Y (+diff)`) inside the **Overall** column so original shot rankings stay fair.
 
 3. **Automated Winner Rationale:** Compares the winner's 7 sub-scores against the runner-up to explain why it provides stronger documentation.
 
@@ -161,7 +173,7 @@ When **2 to 5 shots** are uploaded, the ranking engine applies three rules:
 | Public Media Guideline Principle | How PhotoWise AI Evaluates or Enforces It |
 | ----- | ----- |
 | **No Duplicate or Near-Duplicate Photos** | **Multi-Photo Comparison Mode (2–5 shots)** ranks similar takes side by side so you publish only the **#1 Recommended Pick**. |
-| **Clear, Sharp & Well-Lit Imagery** | **Laplacian Sharpness, Exposure, Tonal Advisor & Color Cast Metrics** penalize blur, underexposure, blown highlights, and heavy filters while suggesting exact tonal fixes. |
+| **Clear, Sharp & Well-Lit Imagery** | **Laplacian Sharpness, Exposure, Tonal Advisor & `Preview Fix`** penalize blur, underexposure, blown highlights, and heavy filters while suggesting exact tonal fixes and measuring their real score impact. |
 | **Firsthand Original Captures Only** | **Compliance Check #1** flags screenshots, stock images, or collages and caps their score at 58/100. |
 | **No Superimposed Text, Borders, or Watermarks** | **Compliance Check #2** enforces clean, unedited framing without distracting overlays. |
 | **Relevant to a Specific Place or Subject (Not Selfies)** | **AI Vision Engine + Center Saliency + Check #3** verifies a clear exterior, interior, or dish subject. |

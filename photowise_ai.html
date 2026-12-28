@@ -1,0 +1,1789 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>PhotoWise AI — Smart Photo Quality Analyzer</title>
+
+  <!-- Native App / PWA Meta Tags for iOS (iPhone/iPad) & Android -->
+  <meta name="application-name" content="PhotoWise AI" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="PhotoWise AI" />
+  <meta name="theme-color" content="#18181B" />
+  <meta name="description" content="Free Smart Photo Quality Analyzer & Multi-Shot Comparison Lab. Make Every Shot Count." />
+
+  <!-- Integrated SVG App Icon (Anthracite & Brand Orange) -->
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%23F97316'/%3E%3Cstop offset='100%25' stop-color='%23EA580C'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='512' height='512' rx='112' fill='%2318181B'/%3E%3Crect x='24' y='24' width='464' height='464' rx='92' fill='none' stroke='%23F97316' stroke-opacity='0.35' stroke-width='8'/%3E%3Crect x='96' y='96' width='320' height='320' rx='76' fill='url(%23g)'/%3E%3Cpath d='M302 172h-92l-26 32h-36a28 28 0 0 0-28 28v104a28 28 0 0 0 28 28h216a28 28 0 0 0 28-28V232a28 28 0 0 0-28-28h-36l-26-32z' fill='none' stroke='%23FFFFFF' stroke-width='22' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='256' cy='280' r='44' fill='none' stroke='%23FFFFFF' stroke-width='22'/%3E%3C/svg%3E" />
+  <link rel="apple-touch-icon" id="pwa-apple-icon" />
+  <link rel="manifest" id="pwa-manifest" />
+
+  <!-- Load Inter font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Load Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Load TensorFlow.js & MobileNetV2 (Zero-Setup Client-Side AI Vision Engine) -->
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.1/dist/mobilenet.min.js" defer></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              orange: '#F97316',
+              orangeDark: '#EA580C',
+              anthracite: '#18181B',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    .glass-card {
+      background: #FFFFFF;
+      border: 1px solid #E4E4E7;
+      box-shadow: 0 4px 20px -2px rgba(24, 24, 27, 0.05);
+    }
+    .dropzone-active {
+      border-color: #F97316 !important;
+      background-color: #FFF7ED !important;
+    }
+    .progress-fill {
+      transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+  </style>
+</head>
+<body class="bg-[#F4F4F5] text-[#18181B] font-sans antialiased min-h-screen flex flex-col">
+
+  <!-- Non-blocking Toast Notification Container -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm pointer-events-none"></div>
+
+  <!-- Top Anthracite Navigation Bar -->
+  <header class="bg-[#18181B] text-white border-b border-zinc-800 sticky top-0 z-40 pt-[env(safe-area-inset-top)]">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <!-- Brand Identity -->
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-[#F97316] to-[#EA580C] flex items-center justify-center shadow-lg shadow-orange-500/20 shrink-0">
+          <svg class="w-6 h-6 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z" />
+            <circle cx="12" cy="13" r="3.5" />
+          </svg>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-lg sm:text-xl font-extrabold tracking-tight text-white">PhotoWise <span class="text-[#F97316]">AI</span></h1>
+            <span class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+              100% Free
+            </span>
+          </div>
+          <p class="text-xs text-zinc-400 font-medium">Smart Photo Quality Analyzer &bull; Make Every Shot Count.</p>
+        </div>
+      </div>
+
+      <!-- Right Controls: Live AI Engine Status + Guide + Sample Shots Action -->
+      <div class="flex flex-wrap items-center gap-2.5">
+        <div id="engine-status-pill" class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-zinc-800/95 border border-zinc-700 text-xs text-zinc-200 select-none">
+          <span id="engine-status-dot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse shrink-0"></span>
+          <span id="engine-status-text">Initializing AI Vision...</span>
+        </div>
+        <button id="btn-open-guide" type="button" title="Open PhotoWise AI User Guide, Quality Guidelines & Disclaimer" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs sm:text-sm font-semibold text-zinc-100 transition cursor-pointer">
+          <span class="w-4 h-4 rounded-full bg-[#F97316]/20 text-[#F97316] flex items-center justify-center text-[11px] font-extrabold">?</span>
+          <span>Guide</span>
+        </button>
+        <button id="btn-load-samples" type="button" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#F97316] hover:bg-[#EA580C] active:scale-[0.99] text-white text-xs sm:text-sm font-semibold shadow-md shadow-orange-600/20 transition cursor-pointer">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="18" height="18" rx="2" />
+            <circle cx="8.5" cy="8.5" r="1.5" />
+            <polyline points="21 15 16 10 5 21" />
+          </svg>
+          Load 3 Sample Shots
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Built-in User Guide, Glossary, Quality Guidelines & Legal Disclaimer Modal -->
+  <div id="guide-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-3 sm:p-5" role="dialog" aria-modal="true" aria-labelledby="guide-modal-title">
+    <div class="bg-white rounded-2xl border border-zinc-200 shadow-2xl max-w-3xl w-full max-h-[88vh] flex flex-col overflow-hidden">
+      <div class="bg-[#18181B] text-white px-5 py-4 flex items-center justify-between shrink-0">
+        <div class="flex items-center gap-2.5">
+          <span class="w-6 h-6 rounded-lg bg-[#F97316] text-white flex items-center justify-center text-xs font-extrabold">?</span>
+          <div>
+            <h2 id="guide-modal-title" class="text-base font-extrabold">PhotoWise AI — User Guide, Guidelines &amp; Disclaimer</h2>
+            <p class="text-[11px] text-zinc-400">100% Free &bull; Local Browser Processing &bull; Privacy-First Evaluation</p>
+          </div>
+        </div>
+        <button id="btn-close-guide-modal" type="button" aria-label="Close User Guide" class="w-8 h-8 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 flex items-center justify-center text-base font-bold cursor-pointer">
+          &times;
+        </button>
+      </div>
+
+      <div class="p-5 sm:p-6 overflow-y-auto space-y-6 text-xs sm:text-sm text-zinc-700 leading-relaxed">
+        <!-- Section 1: 4-Step Workflow -->
+        <section class="space-y-2.5">
+          <h3 class="text-sm sm:text-base font-extrabold text-[#18181B] flex items-center gap-2">
+            <span class="px-2 py-0.5 rounded-md bg-orange-100 text-[#EA580C] text-xs">1</span>
+            How to Use the App in 4 Steps
+          </h3>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div class="p-3.5 rounded-xl bg-[#F8FAFC] border border-zinc-200">
+              <div class="font-bold text-[#18181B] mb-1">1. Upload 1 to 5 Photos</div>
+              <p class="text-xs text-zinc-600">Drop JPG, PNG, or WEBP files into the workspace, or click <strong>Load 3 Sample Shots</strong> to test immediately with real examples.</p>
+            </div>
+            <div class="p-3.5 rounded-xl bg-[#F8FAFC] border border-zinc-200">
+              <div class="font-bold text-[#18181B] mb-1">2. Single vs. Comparison Mode</div>
+              <p class="text-xs text-zinc-600">1 photo opens a deep diagnostic report; 2–5 photos activate the <strong>Ranked Leaderboard</strong> and crown the <strong>#1 Recommended Pick</strong>.</p>
+            </div>
+            <div class="p-3.5 rounded-xl bg-[#F8FAFC] border border-zinc-200">
+              <div class="font-bold text-[#18181B] mb-1">3. Scene Category Override</div>
+              <p class="text-xs text-zinc-600">The AI Vision engine detects <em>Food</em>, <em>Interior</em>, or <em>Exterior</em> automatically, or you can override the category manually at any time.</p>
+            </div>
+            <div class="p-3.5 rounded-xl bg-[#F8FAFC] border border-zinc-200">
+              <div class="font-bold text-[#18181B] mb-1">4. Guideline Compliance Check</div>
+              <p class="text-xs text-zinc-600">Confirm originality, absence of overlaid text/watermarks, and clear subject relevance before publishing.</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- Section 2: Interface Glossary -->
+        <section class="space-y-2.5 pt-2 border-t border-zinc-200">
+          <h3 class="text-sm sm:text-base font-extrabold text-[#18181B] flex items-center gap-2">
+            <span class="px-2 py-0.5 rounded-md bg-orange-100 text-[#EA580C] text-xs">2</span>
+            Interface &amp; Photography Glossary
+          </h3>
+          <ul class="space-y-2 text-xs">
+            <li><strong class="text-[#18181B]">AI Vision Engine (MobileNetV2):</strong> A lightweight neural network that runs directly in your browser to recognize food, drinks, interiors, and architectural exteriors automatically with zero setup.</li>
+            <li><strong class="text-[#18181B]">Luminance Tonal Histogram:</strong> Shows light distribution from <strong>Shadows (0)</strong> through <strong>Midtones (128)</strong> to <strong>Highlights (255)</strong>.</li>
+            <li><strong class="text-[#18181B]">Mean &amp; Clip (Clipping):</strong> <em>Mean</em> is average brightness (ideal ~115–135); <em>Clip</em> is the % of pure-white blown highlights or crushed blacks (closer to 0% is better).</li>
+            <li><strong class="text-[#18181B]">Laplacian Edge Sharpness:</strong> Mathematical measure of edge crispness and optical focus fidelity.</li>
+            <li><strong class="text-[#18181B]">Center Saliency &amp; Bokeh:</strong> Measures how clearly the central subject stands out from the background; soft background blur (<em>bokeh</em>) is rewarded for <em>Food &amp; Drink</em> shots.</li>
+          </ul>
+        </section>
+
+        <!-- Section 3: How the Algorithms Work -->
+        <section class="space-y-2.5 pt-2 border-t border-zinc-200">
+          <h3 class="text-sm sm:text-base font-extrabold text-[#18181B] flex items-center gap-2">
+            <span class="px-2 py-0.5 rounded-md bg-orange-100 text-[#EA580C] text-xs">3</span>
+            How the Scoring &amp; Ranking Algorithms Work
+          </h3>
+          <p class="text-xs text-zinc-600">
+            Each image is converted to perceptual Rec. 709 luminance (<code class="font-mono bg-zinc-100 px-1 py-0.5 rounded">Y = 0.2126R + 0.7152G + 0.0722B</code>) and scored across <strong>7 weighted criteria (100% total)</strong>:
+          </p>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+            <div class="p-2.5 rounded-xl bg-zinc-100 font-semibold text-[#18181B]">Technical Quality <span class="text-[#EA580C] font-extrabold">20%</span></div>
+            <div class="p-2.5 rounded-xl bg-zinc-100 font-semibold text-[#18181B]">Sharpness <span class="text-[#EA580C] font-extrabold">15%</span></div>
+            <div class="p-2.5 rounded-xl bg-zinc-100 font-semibold text-[#18181B]">Exposure &amp; Light <span class="text-[#EA580C] font-extrabold">15%</span></div>
+            <div class="p-2.5 rounded-xl bg-zinc-100 font-semibold text-[#18181B]">Composition <span class="text-[#EA580C] font-extrabold">15%</span></div>
+            <div class="p-2.5 rounded-xl bg-zinc-100 font-semibold text-[#18181B]">Place Utility <span class="text-[#EA580C] font-extrabold">15%</span></div>
+            <div class="p-2.5 rounded-xl bg-zinc-100 font-semibold text-[#18181B]">Colors &amp; Balance <span class="text-[#EA580C] font-extrabold">10%</span></div>
+            <div class="p-2.5 rounded-xl bg-zinc-100 font-semibold text-[#18181B]">Recognizability <span class="text-[#EA580C] font-extrabold">10%</span></div>
+            <div class="p-2.5 rounded-xl bg-[#18181B] text-white font-semibold">Compliance Cap <span class="text-orange-400 font-extrabold">&le;58</span></div>
+          </div>
+          <p class="text-xs text-zinc-600">
+            In <strong>Multi-Photo Comparison</strong>, compliant photos are ranked by overall weighted score, and the winner is compared directly against the runner-up to explain why it provides the best visual documentation.
+          </p>
+        </section>
+
+        <!-- Section 4: Alignment with Public Media Quality & Contribution Guidelines -->
+        <section class="space-y-2.5 pt-2 border-t border-zinc-200">
+          <h3 class="text-sm sm:text-base font-extrabold text-[#18181B] flex items-center gap-2">
+            <span class="px-2 py-0.5 rounded-md bg-orange-100 text-[#EA580C] text-xs">4</span>
+            Alignment with Public Media Quality &amp; Contribution Guidelines
+          </h3>
+          <p class="text-xs text-zinc-600">
+            Our scoring model and compliance checklist are informed by widely adopted public user-generated content standards and visual quality tips:
+          </p>
+          <div class="overflow-x-auto rounded-xl border border-zinc-200">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr class="bg-[#F1F5F9] text-zinc-700 border-b border-zinc-200">
+                  <th class="py-2.5 px-3 font-bold">Public Media Guideline Principle</th>
+                  <th class="py-2.5 px-3 font-bold">How PhotoWise AI Evaluates It</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-zinc-200 bg-white">
+                <tr>
+                  <td class="py-2 px-3 font-semibold text-[#18181B]">No Duplicate or Near-Duplicate Shots</td>
+                  <td class="py-2 px-3 text-zinc-600"><strong>Multi-Photo Comparison (2–5 shots)</strong> ranks burst captures and selects only the single <strong>#1 Recommended Pick</strong>.</td>
+                </tr>
+                <tr>
+                  <td class="py-2 px-3 font-semibold text-[#18181B]">Clear, Sharp &amp; Well-Lit Imagery</td>
+                  <td class="py-2 px-3 text-zinc-600"><strong>Laplacian Sharpness, Exposure &amp; Color Cast</strong> metrics penalize blur, severe underexposure, blown highlights, and heavy filters.</td>
+                </tr>
+                <tr>
+                  <td class="py-2 px-3 font-semibold text-[#18181B]">Firsthand Original Captures Only</td>
+                  <td class="py-2 px-3 text-zinc-600"><strong>Compliance Check #1</strong> flags screenshots, stock images, or collages and caps their score at 58/100.</td>
+                </tr>
+                <tr>
+                  <td class="py-2 px-3 font-semibold text-[#18181B]">No Overlaid Text, Borders, or Watermarks</td>
+                  <td class="py-2 px-3 text-zinc-600"><strong>Compliance Check #2</strong> enforces clean, unedited framing without promotional text or graphics.</td>
+                </tr>
+                <tr>
+                  <td class="py-2 px-3 font-semibold text-[#18181B]">Relevant to a Specific Place or Subject (Not Selfies)</td>
+                  <td class="py-2 px-3 text-zinc-600"><strong>AI Vision Engine + Center Saliency + Check #3</strong> verifies a clear architectural exterior, interior, or dish subject.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Section 5: Independence, Trademarks & Free-Use Disclaimer -->
+        <section class="p-4 rounded-xl bg-amber-50 border border-amber-200 space-y-1.5 text-xs text-amber-950">
+          <div class="font-extrabold uppercase tracking-wider text-amber-900 flex items-center gap-1.5">
+            <span>&#9878;</span> Legal Notice, Trademarks &amp; Free-Use Disclaimer
+          </div>
+          <p>
+            <strong>100% Free &amp; Open Tool:</strong> <strong>PhotoWise AI</strong> is completely free to use, requires no registration or subscription, and runs entirely inside your browser without uploading your photographs to external servers.
+          </p>
+          <p>
+            <strong>No Affiliation &amp; Trademark Ownership:</strong> <strong>PhotoWise AI</strong> is an independent software project and is <strong>not affiliated with, endorsed by, sponsored by, or connected in any way</strong> to any third-party mapping, directory, social, or review platform. All trademarks, product names, brand names, and logos mentioned or referenced belong exclusively to their respective owners and are cited solely for descriptive and educational purposes.
+          </p>
+        </section>
+      </div>
+
+      <div class="bg-[#F4F4F5] px-5 py-3 flex items-center justify-between border-t border-zinc-200 shrink-0">
+        <span class="text-[11px] text-zinc-500">PhotoWise AI &bull; Free &amp; Independent Photo Quality Lab</span>
+        <button id="btn-done-guide-modal" type="button" class="px-4 py-1.5 rounded-xl bg-[#F97316] hover:bg-[#EA580C] text-white text-xs font-bold cursor-pointer">
+          Got It
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Workspace -->
+  <main class="flex-grow max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+
+    <!-- Upload & Workspace Control Panel -->
+    <section class="glass-card rounded-2xl p-5 sm:p-6">
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-5">
+        <div>
+          <h2 class="text-lg font-bold text-[#18181B]">Upload &amp; Evaluate Photographs</h2>
+          <p class="text-sm text-zinc-500">
+            Upload <strong>1 photo</strong> for a deep technical &amp; aesthetic breakdown, or <strong>2 to 5 photos</strong> of the same subject to rank and select the best shot.
+          </p>
+        </div>
+        <div class="flex items-center gap-2">
+          <span id="photo-count-badge" class="px-3 py-1.5 rounded-xl bg-[#F1F5F9] text-zinc-700 text-xs font-semibold">
+            0 / 5 Photos Loaded
+          </span>
+          <button id="btn-clear-all" type="button" class="hidden px-3.5 py-1.5 rounded-xl border border-zinc-300 hover:bg-zinc-100 text-zinc-700 text-xs font-semibold transition cursor-pointer">
+            Reset All
+          </button>
+        </div>
+      </div>
+
+      <!-- Drag & Drop Zone -->
+      <div id="dropzone" tabindex="0" role="button" aria-label="Upload photos by clicking or dragging and dropping" class="border-2 border-dashed border-zinc-300 hover:border-[#F97316] bg-[#F8FAFC] hover:bg-orange-50/40 rounded-2xl p-6 sm:p-8 text-center transition cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#F97316]">
+        <input id="file-input" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif" multiple class="hidden" />
+        <div class="mx-auto w-12 h-12 rounded-2xl bg-orange-100 text-[#F97316] flex items-center justify-center mb-3">
+          <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="17 8 12 3 7 8" />
+            <line x1="12" y1="3" x2="12" y2="15" />
+          </svg>
+        </div>
+        <p class="text-sm sm:text-base font-semibold text-[#18181B]">
+          Drag &amp; drop up to 5 photos here, or <span class="text-[#F97316] underline">browse files</span>
+        </p>
+        <p class="text-xs text-zinc-500 mt-1">
+          100% Free &bull; Supports JPG, PNG, WEBP &bull; MobileNetV2 AI Vision + Pixel Engine &bull; Zero server uploads
+        </p>
+      </div>
+
+      <!-- Loaded Thumbnails Strip (Populated dynamically) -->
+      <div id="thumbnails-wrapper" class="hidden mt-6 pt-5 border-t border-zinc-200">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <span class="text-xs font-bold uppercase tracking-wider text-zinc-500">Loaded Shots (Click to Inspect)</span>
+          <div class="flex items-center gap-2">
+            <button id="btn-reanalyze-all" type="button" class="px-3 py-1 rounded-full bg-[#18181B] hover:bg-zinc-800 text-white text-xs font-semibold transition cursor-pointer">
+              Analyze Photos
+            </button>
+            <span id="mode-indicator-pill" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-orange-100 text-[#EA580C]">
+              Single Photo Mode
+            </span>
+          </div>
+        </div>
+        <div id="thumbnails-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3.5"></div>
+      </div>
+    </section>
+
+    <!-- Multi-Photo Comparison Leaderboard (Visible only when 2-5 photos are loaded) -->
+    <section id="comparison-section" class="hidden glass-card rounded-2xl p-5 sm:p-6 border-t-4 border-t-[#F97316]">
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-5">
+        <div>
+          <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-orange-100 text-[#EA580C] text-xs font-bold uppercase tracking-wider mb-1.5">
+            Multi-Photo Comparison &amp; Best Pick
+          </div>
+          <h2 class="text-xl font-extrabold text-[#18181B]">Ranked Photo Quality Leaderboard</h2>
+          <p class="text-sm text-zinc-500">Comparing technical fidelity, visual framing, and informative clarity across your shots.</p>
+        </div>
+      </div>
+
+      <!-- Winner Highlight Card -->
+      <div id="winner-banner" class="rounded-2xl bg-[#18181B] text-white p-5 mb-6 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-5"></div>
+
+      <!-- Side-by-Side Comparison Table -->
+      <div class="overflow-x-auto rounded-xl border border-zinc-200">
+        <table class="w-full text-left border-collapse text-sm">
+          <thead>
+            <tr class="bg-[#F1F5F9] text-zinc-600 text-xs uppercase tracking-wider border-b border-zinc-200">
+              <th class="py-3 px-4 font-bold">Rank &amp; Photo</th>
+              <th class="py-3 px-3 font-bold">Overall</th>
+              <th class="py-3 px-3 font-bold">Tech (20%)</th>
+              <th class="py-3 px-3 font-bold">Sharp (15%)</th>
+              <th class="py-3 px-3 font-bold">Exposure (15%)</th>
+              <th class="py-3 px-3 font-bold">Comp (15%)</th>
+              <th class="py-3 px-3 font-bold">Color (10%)</th>
+              <th class="py-3 px-3 font-bold">Clarity (10%)</th>
+              <th class="py-3 px-3 font-bold">Utility (15%)</th>
+              <th class="py-3 px-4 font-bold">Status</th>
+            </tr>
+          </thead>
+          <tbody id="comparison-table-body" class="divide-y divide-zinc-200 bg-white"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Detailed Single-Photo Quality Report (Active Photo Inspector) -->
+    <section id="inspector-section" class="hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+        <!-- Left Column: Preview, Metadata, Category & Compliance Controls (5 cols) -->
+        <div class="lg:col-span-5 space-y-5">
+          <div class="glass-card rounded-2xl p-4 sm:p-5">
+            <div class="flex items-center justify-between mb-3">
+              <span id="active-photo-rank-tag" class="px-2.5 py-1 rounded-lg bg-[#18181B] text-white text-xs font-bold">
+                Inspecting Shot
+              </span>
+              <span id="active-photo-dimensions" class="text-xs font-mono text-zinc-500">
+                0 &times; 0 px
+              </span>
+            </div>
+
+            <!-- Image Preview Container -->
+            <div class="relative rounded-xl overflow-hidden bg-zinc-900 border border-zinc-200 aspect-[4/3] flex items-center justify-center">
+              <img id="active-photo-preview" src="" alt="Selected photograph preview" class="max-h-full max-w-full object-contain" />
+            </div>
+
+            <div class="mt-3 flex items-center justify-between gap-2 text-xs text-zinc-600">
+              <span id="active-photo-name" class="font-semibold text-[#18181B] truncate">photo.jpg</span>
+              <span id="active-photo-orientation" class="px-2 py-0.5 rounded bg-zinc-100 text-zinc-700 font-medium shrink-0">Landscape</span>
+            </div>
+
+            <!-- Neural Scene Classification Badge, Engine Source & Detected Tags -->
+            <div class="mt-3.5 p-3 rounded-xl bg-[#F4F4F5] border border-[#E4E4E7]">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-[11px] font-bold uppercase tracking-wider text-zinc-500">AI Scene Detection</span>
+                <span id="active-neural-confidence" class="text-[11px] font-mono font-semibold text-zinc-600">0% conf.</span>
+              </div>
+              <div class="mt-1.5 flex flex-wrap items-center gap-1.5">
+                <span id="active-scene-badge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold bg-orange-100 text-[#EA580C]">
+                  General Subject
+                </span>
+                <span id="active-engine-badge" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold bg-[#18181B] text-orange-400">
+                  MobileNetV2 AI Vision
+                </span>
+              </div>
+              <div id="active-neural-tags" class="mt-2 flex flex-wrap items-center gap-1"></div>
+            </div>
+
+            <!-- Photo Category Override Pills -->
+            <div class="mt-4 pt-4 border-t border-zinc-200">
+              <div class="flex items-center justify-between mb-2">
+                <span class="block text-xs font-bold uppercase tracking-wider text-zinc-600">
+                  Scene Category Override
+                </span>
+                <span id="category-source-tag" class="text-[10px] font-semibold px-2 py-0.5 rounded bg-zinc-100 text-zinc-600">
+                  Auto-Routed
+                </span>
+              </div>
+              <div id="category-override-pills" class="grid grid-cols-2 gap-1.5 mb-2">
+                <button type="button" data-cat-pill="Food & Drink" class="cat-pill-btn px-2.5 py-1.5 rounded-xl border text-xs font-semibold text-left transition cursor-pointer">
+                  Food &amp; Drink
+                </button>
+                <button type="button" data-cat-pill="Interior Space" class="cat-pill-btn px-2.5 py-1.5 rounded-xl border text-xs font-semibold text-left transition cursor-pointer">
+                  Interior Space
+                </button>
+                <button type="button" data-cat-pill="Exterior & Architecture" class="cat-pill-btn px-2.5 py-1.5 rounded-xl border text-xs font-semibold text-left transition cursor-pointer">
+                  Exterior &amp; Arch.
+                </button>
+                <button type="button" data-cat-pill="General Subject" class="cat-pill-btn px-2.5 py-1.5 rounded-xl border text-xs font-semibold text-left transition cursor-pointer">
+                  General Subject
+                </button>
+              </div>
+              <p class="text-[11px] text-zinc-500">
+                Dynamically calibrates bokeh tolerance, indoor lighting curves &amp; framing weights.
+              </p>
+            </div>
+
+            <!-- 3-Item Guideline Compliance Toggle Bar -->
+            <div class="mt-4 pt-4 border-t border-zinc-200">
+              <div class="flex items-center justify-between mb-2">
+                <span class="text-xs font-bold uppercase tracking-wider text-zinc-600">
+                  Guideline Compliance Check
+                </span>
+                <span id="compliance-badge" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                  Compliant
+                </span>
+              </div>
+              <div class="space-y-2">
+                <label class="flex items-center gap-2.5 p-2 rounded-xl bg-[#F8FAFC] hover:bg-zinc-100 cursor-pointer text-xs font-medium text-zinc-800">
+                  <input id="chk-original" type="checkbox" checked class="w-4 h-4 accent-[#F97316] rounded cursor-pointer" />
+                  <span>Original unedited / lightly tuned photo</span>
+                </label>
+                <label class="flex items-center gap-2.5 p-2 rounded-xl bg-[#F8FAFC] hover:bg-zinc-100 cursor-pointer text-xs font-medium text-zinc-800">
+                  <input id="chk-notext" type="checkbox" checked class="w-4 h-4 accent-[#F97316] rounded cursor-pointer" />
+                  <span>No text overlays, borders, or watermarks</span>
+                </label>
+                <label class="flex items-center gap-2.5 p-2 rounded-xl bg-[#F8FAFC] hover:bg-zinc-100 cursor-pointer text-xs font-medium text-zinc-800">
+                  <input id="chk-subject" type="checkbox" checked class="w-4 h-4 accent-[#F97316] rounded cursor-pointer" />
+                  <span>Clear main subject relevant to the scene</span>
+                </label>
+              </div>
+              <div id="compliance-warning-box" class="hidden mt-2.5 p-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs leading-relaxed"></div>
+            </div>
+          </div>
+
+          <!-- Real Luminance Histogram Card -->
+          <div class="glass-card rounded-2xl p-4 sm:p-5">
+            <div class="flex items-center justify-between mb-2">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-zinc-600">Luminance Tonal Histogram</h3>
+              <span id="histogram-stats" class="text-[11px] font-mono text-zinc-500">Mean: 0 | Clip: 0%</span>
+            </div>
+            <div class="rounded-xl bg-[#18181B] p-3">
+              <canvas id="histogram-canvas" class="w-full h-28 block"></canvas>
+            </div>
+            <div class="flex justify-between text-[10px] text-zinc-400 font-medium mt-1.5 px-1">
+              <span>Shadows (0)</span>
+              <span>Midtones (128)</span>
+              <span>Highlights (255)</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right Column: Score Card, 7 Weighted Metrics & Actionable Insights (7 cols) -->
+        <div class="lg:col-span-7 space-y-5">
+
+          <!-- Overall PhotoWise Score Hero Card -->
+          <div class="glass-card rounded-2xl p-5 sm:p-6">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-zinc-200">
+              <div class="flex items-center gap-4">
+                <div class="w-20 h-20 rounded-2xl bg-[#18181B] text-white flex flex-col items-center justify-center shrink-0 border-2 border-[#F97316]">
+                  <span id="overall-score-value" class="text-3xl font-extrabold text-[#F97316] leading-none">0</span>
+                  <span class="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 mt-1">/ 100</span>
+                </div>
+                <div>
+                  <div class="flex flex-wrap items-center gap-2 mb-1">
+                    <h3 class="text-lg font-extrabold text-[#18181B]">PhotoWise Quality Score</h3>
+                    <span id="publish-status-badge" class="px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800">
+                      Ready to Publish
+                    </span>
+                  </div>
+                  <p id="score-summary-line" class="text-sm text-zinc-600">
+                    Balanced sharpness, exposure, and subject framing suitable for public showcases.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <!-- 7 Weighted Parameters Breakdown -->
+            <div class="mt-5">
+              <div class="flex items-center justify-between mb-3">
+                <h4 class="text-xs font-bold uppercase tracking-wider text-zinc-500">Weighted Perceptual &amp; Technical Breakdown</h4>
+                <span class="text-xs text-zinc-400">7 Criteria &bull; 100% Total Weight</span>
+              </div>
+              <div id="metrics-breakdown-list" class="space-y-3.5"></div>
+            </div>
+          </div>
+
+          <!-- Strengths, Detected Issues & Actionable Suggestions -->
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+            <!-- Strengths -->
+            <div class="glass-card rounded-2xl p-5">
+              <div class="flex items-center gap-2 mb-3">
+                <span class="w-7 h-7 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold text-sm">&#10003;</span>
+                <h4 class="text-sm font-bold text-[#18181B]">Detected Strengths</h4>
+              </div>
+              <ul id="strengths-list" class="space-y-2 text-xs sm:text-sm text-zinc-700"></ul>
+            </div>
+
+            <!-- Issues & Improvements -->
+            <div class="glass-card rounded-2xl p-5">
+              <div class="flex items-center gap-2 mb-3">
+                <span class="w-7 h-7 rounded-lg bg-orange-100 text-[#EA580C] flex items-center justify-center font-bold text-sm">!</span>
+                <h4 class="text-sm font-bold text-[#18181B]">Issues &amp; Improvement Tips</h4>
+              </div>
+              <ul id="suggestions-list" class="space-y-2 text-xs sm:text-sm text-zinc-700"></ul>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+    <!-- Empty State Feature Overview (Shown when 0 photos loaded) -->
+    <section id="empty-state-guide" class="grid grid-cols-1 md:grid-cols-3 gap-5 pt-2">
+      <div class="glass-card rounded-2xl p-5">
+        <div class="w-9 h-9 rounded-xl bg-orange-100 text-[#F97316] flex items-center justify-center font-extrabold mb-3">01</div>
+        <h3 class="text-base font-bold text-[#18181B] mb-1">Zero-Setup AI Vision</h3>
+        <p class="text-xs sm:text-sm text-zinc-600 leading-relaxed">
+          Automatically identifies <strong>Food &amp; Drink</strong>, <strong>Interior Spaces</strong>, and <strong>Exterior &amp; Architecture</strong> directly in your browser using <strong>MobileNetV2</strong>&mdash;no extra files or configuration required.
+        </p>
+      </div>
+      <div class="glass-card rounded-2xl p-5">
+        <div class="w-9 h-9 rounded-xl bg-orange-100 text-[#F97316] flex items-center justify-center font-extrabold mb-3">02</div>
+        <h3 class="text-base font-bold text-[#18181B] mb-1">Category-Calibrated Scoring</h3>
+        <p class="text-xs sm:text-sm text-zinc-600 leading-relaxed">
+          Combines Laplacian sharpness, Rec. 709 luminance, and 3&times;3 framing balance with scene-aware calibration (such as rewarding food bokeh or indoor warmth).
+        </p>
+      </div>
+      <div class="glass-card rounded-2xl p-5">
+        <div class="w-9 h-9 rounded-xl bg-orange-100 text-[#F97316] flex items-center justify-center font-extrabold mb-3">03</div>
+        <h3 class="text-base font-bold text-[#18181B] mb-1">Multi-Shot Best Pick</h3>
+        <p class="text-xs sm:text-sm text-zinc-600 leading-relaxed">
+          Upload up to 5 shots to compare scores side-by-side and identify the highest-utility image to publish.
+        </p>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Clean Legal, Trademarks & Free-Use Footer -->
+  <footer class="bg-white border-t border-zinc-200 mt-12 pb-[env(safe-area-inset-bottom)]">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4 text-xs text-zinc-500">
+      <div class="flex items-center gap-2 font-semibold text-[#18181B] shrink-0">
+        <span class="w-2.5 h-2.5 rounded-full bg-[#F97316]"></span>
+        <span>PhotoWise AI &bull; 100% Free &amp; Independent Photo Quality Lab</span>
+      </div>
+      <p class="text-left lg:text-right max-w-3xl leading-relaxed">
+        <strong>Disclaimer:</strong> PhotoWise AI is completely free to use and runs 100% locally in your browser. It is an independent project and is <strong>not affiliated with, endorsed by, or connected in any way</strong> to any third-party mapping, directory, social, or review platform. All trademarks, brand names, and logos belong to their respective owners and are referenced solely for informational purposes.
+      </p>
+    </div>
+  </footer>
+
+  <!-- Application Logic -->
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // SMALL UTILITY: HTML ESCAPING FOR SAFE DYNAMIC RENDERING
+      // =========================================================================
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      // =========================================================================
+      // PWA ICON & DYNAMIC MANIFEST INITIALIZER (iOS & Android Home Screen)
+      // =========================================================================
+      (function initPwaAssets() {
+        try {
+          const svgMarkup = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+            <defs>
+              <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#F97316"/>
+                <stop offset="100%" stop-color="#EA580C"/>
+              </linearGradient>
+            </defs>
+            <rect width="512" height="512" rx="112" fill="#18181B"/>
+            <rect x="24" y="24" width="464" height="464" rx="92" fill="none" stroke="#F97316" stroke-opacity="0.35" stroke-width="8"/>
+            <rect x="96" y="96" width="320" height="320" rx="76" fill="url(#g)"/>
+            <path d="M302 172h-92l-26 32h-36a28 28 0 0 0-28 28v104a28 28 0 0 0 28 28h216a28 28 0 0 0 28-28V232a28 28 0 0 0-28-28h-36l-26-32z" fill="none" stroke="#FFFFFF" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="256" cy="280" r="44" fill="none" stroke="#FFFFFF" stroke-width="22"/>
+          </svg>`;
+
+          const svgBlob = new Blob([svgMarkup], { type: 'image/svg+xml' });
+          const svgUrl = URL.createObjectURL(svgBlob);
+          const img = new Image();
+          img.onload = () => {
+            const makePng = (size) => {
+              const c = document.createElement('canvas');
+              c.width = size;
+              c.height = size;
+              const ctx = c.getContext('2d');
+              ctx.drawImage(img, 0, 0, size, size);
+              return c.toDataURL('image/png');
+            };
+            const png180 = makePng(180);
+            const png512 = makePng(512);
+            URL.revokeObjectURL(svgUrl);
+
+            const appleLink = document.getElementById('pwa-apple-icon');
+            if (appleLink) appleLink.href = png180;
+
+            const manifestObj = {
+              name: 'PhotoWise AI — Smart Photo Quality Analyzer',
+              short_name: 'PhotoWise AI',
+              start_url: '.',
+              display: 'standalone',
+              background_color: '#18181B',
+              theme_color: '#18181B',
+              icons: [
+                { src: png180, sizes: '180x180', type: 'image/png' },
+                { src: png512, sizes: '512x512', type: 'image/png' }
+              ]
+            };
+            const manifestBlob = new Blob([JSON.stringify(manifestObj)], { type: 'application/manifest+json' });
+            const manifestLink = document.getElementById('pwa-manifest');
+            if (manifestLink) manifestLink.href = URL.createObjectURL(manifestBlob);
+          };
+          img.src = svgUrl;
+        } catch (e) {
+          // Non-critical fallback if running in restricted sandbox
+        }
+      })();
+
+      // =========================================================================
+      // STATE & DOM ELEMENT REFERENCES
+      // =========================================================================
+      const MAX_PHOTOS = 5;
+      let photos = [];
+      let activePhotoId = null;
+
+      const toastContainer = document.getElementById('toast-container');
+      const engineStatusDot = document.getElementById('engine-status-dot');
+      const engineStatusText = document.getElementById('engine-status-text');
+
+      const btnOpenGuide = document.getElementById('btn-open-guide');
+      const guideModal = document.getElementById('guide-modal');
+      const btnCloseGuideModal = document.getElementById('btn-close-guide-modal');
+      const btnDoneGuideModal = document.getElementById('btn-done-guide-modal');
+
+      const btnLoadSamples = document.getElementById('btn-load-samples');
+      const btnClearAll = document.getElementById('btn-clear-all');
+      const btnReanalyzeAll = document.getElementById('btn-reanalyze-all');
+      const photoCountBadge = document.getElementById('photo-count-badge');
+      const dropzone = document.getElementById('dropzone');
+      const fileInput = document.getElementById('file-input');
+
+      const thumbnailsWrapper = document.getElementById('thumbnails-wrapper');
+      const thumbnailsGrid = document.getElementById('thumbnails-grid');
+      const modeIndicatorPill = document.getElementById('mode-indicator-pill');
+
+      const comparisonSection = document.getElementById('comparison-section');
+      const winnerBanner = document.getElementById('winner-banner');
+      const comparisonTableBody = document.getElementById('comparison-table-body');
+
+      const inspectorSection = document.getElementById('inspector-section');
+      const emptyStateGuide = document.getElementById('empty-state-guide');
+
+      const activePhotoRankTag = document.getElementById('active-photo-rank-tag');
+      const activePhotoDimensions = document.getElementById('active-photo-dimensions');
+      const activePhotoPreview = document.getElementById('active-photo-preview');
+      const activePhotoName = document.getElementById('active-photo-name');
+      const activePhotoOrientation = document.getElementById('active-photo-orientation');
+
+      const activeNeuralConfidence = document.getElementById('active-neural-confidence');
+      const activeSceneBadge = document.getElementById('active-scene-badge');
+      const activeEngineBadge = document.getElementById('active-engine-badge');
+      const activeNeuralTags = document.getElementById('active-neural-tags');
+      const categorySourceTag = document.getElementById('category-source-tag');
+      const catPillButtons = document.querySelectorAll('.cat-pill-btn');
+
+      const complianceBadge = document.getElementById('compliance-badge');
+      const chkOriginal = document.getElementById('chk-original');
+      const chkNoText = document.getElementById('chk-notext');
+      const chkSubject = document.getElementById('chk-subject');
+      const complianceWarningBox = document.getElementById('compliance-warning-box');
+
+      const histogramStats = document.getElementById('histogram-stats');
+      const histogramCanvas = document.getElementById('histogram-canvas');
+
+      const overallScoreValue = document.getElementById('overall-score-value');
+      const publishStatusBadge = document.getElementById('publish-status-badge');
+      const scoreSummaryLine = document.getElementById('score-summary-line');
+      const metricsBreakdownList = document.getElementById('metrics-breakdown-list');
+      const strengthsList = document.getElementById('strengths-list');
+      const suggestionsList = document.getElementById('suggestions-list');
+
+      // =========================================================================
+      // TOAST NOTIFICATIONS
+      // =========================================================================
+      function showToast(message, type = 'info') {
+        const toast = document.createElement('div');
+        const colors = {
+          info: 'bg-[#18181B] text-white border-zinc-700',
+          success: 'bg-emerald-950 text-emerald-100 border-emerald-700',
+          warn: 'bg-amber-950 text-amber-100 border-amber-700'
+        };
+        toast.className = `pointer-events-auto px-4 py-3 rounded-xl border shadow-lg text-xs font-medium flex items-center justify-between gap-3 transition-all duration-300 ${colors[type] || colors.info}`;
+        toast.textContent = message;
+        toastContainer.appendChild(toast);
+        setTimeout(() => {
+          toast.style.opacity = '0';
+          toast.style.transform = 'translateY(8px)';
+          setTimeout(() => toast.remove(), 300);
+        }, 3400);
+      }
+
+      // =========================================================================
+      // CLIENT-SIDE AI VISION ENGINE (TensorFlow.js + MobileNetV2 — Zero Setup)
+      // =========================================================================
+      let mobileNetModel = null;
+      let mobileNetPromise = null;
+
+      const SCENE_KEYWORDS = {
+        food: [
+          'pizza', 'plate', 'espresso', 'cup', 'coffee', 'bakery', 'bagel', 'pretzel',
+          'cheeseburger', 'hotdog', 'ice cream', 'trifle', 'cake', 'chocolate', 'pasta',
+          'carbonara', 'meat loaf', 'burrito', 'guacamole', 'consomme', 'soup', 'salad',
+          'wine', 'beer', 'cocktail', 'menu', 'dish', 'pastry', 'croissant', 'steak',
+          'seafood', 'sushi', 'fruit', 'vegetable', 'cheese', 'bread', 'goblet', 'mug',
+          'teapot', 'cappuccino', 'latte', 'dessert', 'tiramisu', 'gelato', 'risotto', 'food'
+        ],
+        interior: [
+          'dining table', 'restaurant', 'bookshop', 'library', 'barbershop', 'grocery',
+          'confectionery', 'butcher shop', 'shoe shop', 'tobacco shop', 'toyshop',
+          'altar', 'organ', 'throne', 'cinema', 'theater', 'stage', 'bar', 'counter',
+          'chair', 'sofa', 'lamp', 'chandelier', 'staircase', 'hallway', 'classroom',
+          'wardrobe', 'bookcase', 'desk', 'curtain', 'window shade', 'bistro', 'cafe'
+        ],
+        exterior: [
+          'palace', 'church', 'monastery', 'castle', 'fortress', 'arch', 'triumphal arch',
+          'fountain', 'patio', 'street sign', 'bell cote', 'dome', 'obelisk', 'pillar',
+          'viaduct', 'bridge', 'pier', 'lakeside', 'seashore', 'park', 'garden', 'plaza',
+          'courtyard', 'beacon', 'lighthouse', 'amphitheater', 'ruin', 'facade', 'building',
+          'colonnade', 'cathedral', 'basilica', 'square', 'street', 'monument', 'tower'
+        ]
+      };
+
+      function updateEngineHeaderStatus() {
+        if (mobileNetModel) {
+          engineStatusDot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse shadow-[0_0_8px_rgba(52,211,153,0.85)] shrink-0';
+          engineStatusText.textContent = 'AI Vision Ready (MobileNetV2)';
+        } else {
+          engineStatusDot.className = 'w-2 h-2 rounded-full bg-amber-400 shrink-0';
+          engineStatusText.textContent = 'Pixel Heuristic Engine (Offline Ready)';
+        }
+      }
+
+      async function getMobileNetModel() {
+        if (mobileNetModel) return mobileNetModel;
+        if (!window.mobilenet) {
+          updateEngineHeaderStatus();
+          return null;
+        }
+        if (!mobileNetPromise) {
+          mobileNetPromise = window.mobilenet.load({ version: 2, alpha: 0.50 })
+            .then((model) => {
+              mobileNetModel = model;
+              updateEngineHeaderStatus();
+              return model;
+            })
+            .catch((err) => {
+              console.warn('MobileNetV2 unavailable, using pixel fallback:', err);
+              updateEngineHeaderStatus();
+              return null;
+            });
+        }
+        return mobileNetPromise;
+      }
+
+      // Initialize MobileNetV2 automatically on startup
+      window.addEventListener('DOMContentLoaded', () => {
+        getMobileNetModel();
+      });
+
+      async function classifyWithMobileNet(imgEl) {
+        const model = await getMobileNetModel();
+        if (!model) return null;
+        try {
+          const predictions = await model.classify(imgEl, 5);
+          const scores = { food: 0, interior: 0, exterior: 0 };
+          predictions.forEach((p) => {
+            const name = p.className.toLowerCase();
+            for (const [cat, keywords] of Object.entries(SCENE_KEYWORDS)) {
+              if (keywords.some((kw) => name.includes(kw))) {
+                scores[cat] += p.probability;
+              }
+            }
+          });
+          const bestKey = Object.keys(scores).reduce((a, b) => (scores[a] > scores[b] ? a : b));
+          return {
+            bestKey,
+            bestScore: scores[bestKey],
+            scores,
+            rawTags: predictions.slice(0, 3).map((p) => p.className.split(',')[0].trim())
+          };
+        } catch (err) {
+          console.warn('MobileNet classification failed:', err);
+          return null;
+        }
+      }
+
+      async function classifyPhotoScene(imgEl) {
+        const mnRes = await classifyWithMobileNet(imgEl);
+
+        const labelMap = {
+          food: 'Food & Drink',
+          interior: 'Interior Space',
+          exterior: 'Exterior & Architecture',
+          general: 'General Subject'
+        };
+
+        // Prioritize close-up Food & Drink matches
+        if (mnRes && mnRes.scores.food >= 0.30) {
+          return {
+            category: labelMap.food,
+            confidence: Math.min(99, Math.max(55, Math.round(mnRes.scores.food * 100))),
+            engineUsed: 'MobileNetV2 AI Vision',
+            rawTags: mnRes.rawTags
+          };
+        }
+
+        // Map spatial/architectural scenes via MobileNetV2 taxonomy
+        if (mnRes && mnRes.bestScore >= 0.16) {
+          return {
+            category: labelMap[mnRes.bestKey] || labelMap.general,
+            confidence: Math.min(96, Math.max(48, Math.round(mnRes.bestScore * 100))),
+            engineUsed: 'MobileNetV2 AI Vision',
+            rawTags: mnRes.rawTags
+          };
+        }
+
+        // Low-confidence / Offline fallback
+        return {
+          category: labelMap.general,
+          confidence: mnRes ? Math.round((mnRes.bestScore || 0.35) * 100) : 50,
+          engineUsed: mnRes ? 'MobileNetV2 AI Vision' : 'Pixel Heuristic Engine',
+          rawTags: mnRes ? mnRes.rawTags : ['local pixel analysis']
+        };
+      }
+
+      // =========================================================================
+      // PIXEL HEURISTIC ENGINE (Rec. 709 Luminance, Laplacian, 3x3 Framing)
+      // =========================================================================
+      function extractPixelMetrics(imgEl) {
+        const natW = imgEl.naturalWidth || imgEl.width || 800;
+        const natH = imgEl.naturalHeight || imgEl.height || 600;
+        const maxDim = 320;
+        const scale = Math.min(1, maxDim / Math.max(natW, natH));
+        const w = Math.max(32, Math.round(natW * scale));
+        const h = Math.max(32, Math.round(natH * scale));
+
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        ctx.drawImage(imgEl, 0, 0, w, h);
+
+        const imgData = ctx.getImageData(0, 0, w, h).data;
+        const totalPixels = w * h;
+        const lum = new Float32Array(totalPixels);
+        const histogram = new Uint32Array(256);
+
+        let sumLum = 0;
+        let clippedCount = 0;
+        let sumSat = 0;
+        let sumR = 0, sumG = 0, sumB = 0;
+
+        for (let i = 0; i < totalPixels; i++) {
+          const idx = i * 4;
+          const r = imgData[idx];
+          const g = imgData[idx + 1];
+          const b = imgData[idx + 2];
+
+          sumR += r;
+          sumG += g;
+          sumB += b;
+
+          // Rec. 709 perceptual luminance
+          const y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+          lum[i] = y;
+          sumLum += y;
+
+          const bin = Math.min(255, Math.max(0, Math.round(y)));
+          histogram[bin]++;
+
+          if (y >= 250 || y <= 5) clippedCount++;
+
+          const maxC = Math.max(r, g, b);
+          const minC = Math.min(r, g, b);
+          const sat = maxC === 0 ? 0 : (maxC - minC) / maxC;
+          sumSat += sat;
+        }
+
+        const meanLum = sumLum / totalPixels;
+        const clipPercent = (clippedCount / totalPixels) * 100;
+        const meanSat = sumSat / totalPixels;
+
+        // RMS Contrast
+        let sqDiffSum = 0;
+        for (let i = 0; i < totalPixels; i++) {
+          const d = lum[i] - meanLum;
+          sqDiffSum += d * d;
+        }
+        const rmsContrast = Math.sqrt(sqDiffSum / totalPixels);
+
+        // Color balance deviation
+        const avgR = sumR / totalPixels;
+        const avgG = sumG / totalPixels;
+        const avgB = sumB / totalPixels;
+        const avgAll = (avgR + avgG + avgB) / 3 || 1;
+        const castDeviation = (Math.abs(avgR - avgAll) + Math.abs(avgG - avgAll) + Math.abs(avgB - avgAll)) / avgAll;
+
+        // Laplacian edge sharpness & spatial distribution (center vs outer, left vs right)
+        let lapSum = 0;
+        let lapSqSum = 0;
+        let lapCount = 0;
+
+        let centerLapSum = 0, centerCount = 0;
+        let outerLapSum = 0, outerCount = 0;
+        let leftEnergy = 0, rightEnergy = 0;
+
+        const cX1 = Math.floor(w * 0.28), cX2 = Math.floor(w * 0.72);
+        const cY1 = Math.floor(h * 0.28), cY2 = Math.floor(h * 0.72);
+        const midX = Math.floor(w * 0.5);
+
+        for (let y = 1; y < h - 1; y++) {
+          for (let x = 1; x < w - 1; x++) {
+            const idx = y * w + x;
+            const lap = Math.abs(
+              4 * lum[idx] -
+              lum[idx - 1] -
+              lum[idx + 1] -
+              lum[idx - w] -
+              lum[idx + w]
+            );
+            lapSum += lap;
+            lapSqSum += lap * lap;
+            lapCount++;
+
+            if (x >= cX1 && x <= cX2 && y >= cY1 && y <= cY2) {
+              centerLapSum += lap;
+              centerCount++;
+            } else {
+              outerLapSum += lap;
+              outerCount++;
+            }
+
+            if (x < midX) leftEnergy += lap + lum[idx] * 0.08;
+            else rightEnergy += lap + lum[idx] * 0.08;
+          }
+        }
+
+        const meanLap = lapSum / (lapCount || 1);
+        const lapVariance = (lapSqSum / (lapCount || 1)) - (meanLap * meanLap);
+
+        const centerSharp = centerLapSum / (centerCount || 1);
+        const outerSharp = outerLapSum / (outerCount || 1);
+        const saliencyRatio = centerSharp / (outerSharp + 1.5);
+
+        const lrSymmetry = 1 - Math.min(1, Math.abs(leftEnergy - rightEnergy) / ((leftEnergy + rightEnergy) || 1));
+
+        return {
+          width: natW,
+          height: natH,
+          megapixels: (natW * natH) / 1_000_000,
+          orientation: natW >= natH ? 'Landscape' : 'Portrait',
+          aspectRatio: natW / (natH || 1),
+          histogram,
+          meanLum,
+          clipPercent,
+          rmsContrast,
+          meanSat,
+          castDeviation,
+          lapVariance,
+          centerSharp,
+          outerSharp,
+          saliencyRatio,
+          lrSymmetry
+        };
+      }
+
+      // =========================================================================
+      // CATEGORY-CALIBRATED SCORING ENGINE (7 WEIGHTED CRITERIA)
+      // =========================================================================
+      function evaluatePhoto(photo) {
+        const m = photo.metrics;
+        const cat = photo.category;
+        const clamp = (v) => Math.max(12, Math.min(99, Math.round(v)));
+
+        // 1. Sharpness (15%) — calibrated for bokeh in Food & Drink
+        let sharpnessBase = Math.min(98, 38 + Math.sqrt(Math.max(0, m.lapVariance)) * 1.45);
+        if (cat === 'Food & Drink') {
+          const centerFocus = Math.min(99, 44 + m.centerSharp * 2.1);
+          const bokehBonus = m.saliencyRatio > 1.25 ? 7 : 0;
+          sharpnessBase = Math.max(sharpnessBase, centerFocus + bokehBonus);
+        } else if (cat === 'Exterior & Architecture') {
+          if (m.lapVariance < 180) sharpnessBase -= 6;
+        }
+        const sharpness = clamp(sharpnessBase);
+
+        // 2. Exposure & Light (15%) — target luminance adapts to Interior vs Outdoor
+        const targetLum = cat === 'Interior Space' ? 116 : 128;
+        const lumDiff = Math.abs(m.meanLum - targetLum);
+        let exposureBase = 96 - lumDiff * 0.62 - m.clipPercent * 1.65;
+        if (cat === 'Interior Space' && m.meanLum >= 82 && m.meanLum <= 145) {
+          exposureBase += 5;
+        }
+        const exposure = clamp(exposureBase);
+
+        // 3. Technical Quality (20%) — resolution, contrast & clipping control
+        const resScore = m.megapixels >= 2.0 ? 94 : m.megapixels >= 0.8 ? 84 : m.megapixels >= 0.35 ? 72 : 56;
+        const contrastScore = m.rmsContrast >= 38 && m.rmsContrast <= 78 ? 93 : Math.max(52, 90 - Math.abs(m.rmsContrast - 56) * 0.85);
+        const techQuality = clamp(resScore * 0.45 + contrastScore * 0.40 + (100 - Math.min(40, m.clipPercent * 2.5)) * 0.15);
+
+        // 4. Colors & Balance (10%) — natural saturation & absence of artificial color casts
+        const satIdeal = cat === 'Food & Drink' ? 0.36 : 0.28;
+        const satPenalty = Math.abs(m.meanSat - satIdeal) * 85;
+        const castPenalty = Math.max(0, (m.castDeviation - 0.14) * 95);
+        const colorScore = clamp(95 - satPenalty - castPenalty);
+
+        // 5. Composition (15%) — 3x3 visual weight balance & aspect ratio
+        const ratioOk = m.aspectRatio >= 0.65 && m.aspectRatio <= 2.1 ? 92 : 64;
+        const composition = clamp(ratioOk * 0.45 + (65 + m.lrSymmetry * 33) * 0.55);
+
+        // 6. Subject Recognizability (10%) — center saliency + neural confidence
+        const neuralBoost = (photo.neuralConfidence || 60) * 0.28;
+        const saliencyScore = Math.min(72, 42 + m.saliencyRatio * 18);
+        const recognizability = clamp(saliencyScore + neuralBoost);
+
+        // 7. Place Utility (15%) — informative value for public showcases
+        let utilityBase = 76;
+        if (cat === 'Exterior & Architecture' && m.orientation === 'Landscape') utilityBase += 11;
+        if (cat === 'Interior Space' && m.orientation === 'Landscape') utilityBase += 9;
+        if (cat === 'Food & Drink' && m.saliencyRatio > 1.15) utilityBase += 10;
+        if (m.megapixels >= 0.75) utilityBase += 6;
+        if (m.aspectRatio < 0.58 || m.aspectRatio > 2.3) utilityBase -= 16; // Penalize tall phone screenshots
+        const placeUtility = clamp(utilityBase);
+
+        // Weighted Sum (100% total)
+        let weightedScore = Math.round(
+          techQuality * 0.20 +
+          sharpness * 0.15 +
+          exposure * 0.15 +
+          composition * 0.15 +
+          colorScore * 0.10 +
+          recognizability * 0.10 +
+          placeUtility * 0.15
+        );
+
+        const isCompliant = photo.compliance.original && photo.compliance.noText && photo.compliance.clearSubject;
+        if (!isCompliant) {
+          weightedScore = Math.min(58, weightedScore);
+        }
+
+        // Strengths & Suggestions
+        const strengths = [];
+        const suggestions = [];
+
+        if (sharpness >= 80) {
+          strengths.push(cat === 'Food & Drink'
+            ? 'Crisp foreground detail with pleasant background separation (bokeh).'
+            : 'High edge sharpness and clean optical focus across the frame.');
+        } else {
+          suggestions.push('Hold steady or tap to focus on the main subject to increase edge crispness.');
+        }
+
+        if (exposure >= 80) {
+          strengths.push(`Well-balanced tonal exposure (mean luminance ${Math.round(m.meanLum)}/255) with minimal highlight clipping.`);
+        } else if (m.meanLum < 95) {
+          suggestions.push('Image is slightly underexposed; lift shadows or shoot with stronger natural light.');
+        } else if (m.meanLum > 165 || m.clipPercent > 8) {
+          suggestions.push('Bright highlights are slightly clipped; lower exposure compensation (-0.3 to -0.7 EV).');
+        }
+
+        if (colorScore >= 82) {
+          strengths.push('Natural, realistic color reproduction without heavy filter casts.');
+        } else {
+          suggestions.push('Avoid heavy filters or artificial white-balance casts to keep colors authentic.');
+        }
+
+        if (placeUtility >= 82) {
+          strengths.push(`Strong informative framing (${m.orientation}) ideal for documenting a ${photo.category.toLowerCase()}.`);
+        } else if (cat === 'Exterior & Architecture' && m.orientation === 'Portrait') {
+          suggestions.push('Consider horizontal (Landscape) framing to capture the full building facade and street context.');
+        }
+
+        if (!isCompliant) {
+          suggestions.unshift('Compliance cap active (max 58/100): verify originality, remove any text overlays/watermarks, and ensure a clear subject.');
+        }
+
+        if (suggestions.length === 0) {
+          suggestions.push('No major flaws detected — minor straightening or slight edge crop is optional.');
+        }
+
+        let status = 'Ready to Publish';
+        if (!isCompliant || weightedScore < 65) status = 'Needs Revision';
+        else if (weightedScore < 80) status = 'Good — Minor Tweaks';
+
+        photo.scores = {
+          overall: weightedScore,
+          techQuality,
+          sharpness,
+          exposure,
+          composition,
+          colorScore,
+          recognizability,
+          placeUtility
+        };
+        photo.isCompliant = isCompliant;
+        photo.status = status;
+        photo.strengths = strengths;
+        photo.suggestions = suggestions;
+      }
+
+      // =========================================================================
+      // FILE INGESTION & REAL SAMPLE SHOTS LOADER
+      // =========================================================================
+      function loadImageFromUrl(url, useCors = true) {
+        return new Promise((resolve, reject) => {
+          const img = new Image();
+          if (useCors) img.crossOrigin = 'anonymous';
+          img.onload = () => resolve(img);
+          img.onerror = (e) => reject(e);
+          img.src = url;
+        });
+      }
+
+      async function addPhotoFromImageElement(imgEl, fileName) {
+        if (photos.length >= MAX_PHOTOS) return;
+
+        // Convert to clean local dataURL to avoid any CORS canvas tainting
+        const convCanvas = document.createElement('canvas');
+        const maxSide = 1280;
+        const natW = imgEl.naturalWidth || imgEl.width;
+        const natH = imgEl.naturalHeight || imgEl.height;
+        const ratio = Math.min(1, maxSide / Math.max(natW, natH));
+        convCanvas.width = Math.round(natW * ratio);
+        convCanvas.height = Math.round(natH * ratio);
+        const convCtx = convCanvas.getContext('2d');
+        convCtx.drawImage(imgEl, 0, 0, convCanvas.width, convCanvas.height);
+
+        let dataUrl;
+        try {
+          dataUrl = convCanvas.toDataURL('image/jpeg', 0.90);
+        } catch (err) {
+          dataUrl = imgEl.src;
+        }
+
+        const cleanImg = await loadImageFromUrl(dataUrl, false);
+        const metrics = extractPixelMetrics(cleanImg);
+        const neural = await classifyPhotoScene(cleanImg);
+
+        const photoObj = {
+          id: 'ph_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+          name: fileName,
+          dataUrl,
+          imgEl: cleanImg,
+          metrics,
+          category: neural.category,
+          categoryManual: false,
+          neuralConfidence: neural.confidence,
+          engineUsed: neural.engineUsed,
+          rawTags: neural.rawTags,
+          compliance: {
+            original: true,
+            noText: true,
+            clearSubject: true
+          },
+          scores: {},
+          isCompliant: true,
+          status: 'Ready to Publish',
+          strengths: [],
+          suggestions: []
+        };
+
+        evaluatePhoto(photoObj);
+        photos.push(photoObj);
+        activePhotoId = photoObj.id;
+      }
+
+      async function handleFiles(fileList) {
+        const files = Array.from(fileList || []);
+        if (!files.length) return;
+
+        const remaining = MAX_PHOTOS - photos.length;
+        if (remaining <= 0) {
+          showToast('Maximum of 5 photos reached. Remove one or click Reset All.', 'warn');
+          return;
+        }
+
+        const toProcess = files.slice(0, remaining);
+        if (files.length > remaining) {
+          showToast(`Only the first ${remaining} photo(s) were added (5-photo limit).`, 'warn');
+        }
+
+        for (const file of toProcess) {
+          try {
+            const objectUrl = URL.createObjectURL(file);
+            const img = await loadImageFromUrl(objectUrl, false);
+            await addPhotoFromImageElement(img, file.name);
+            URL.revokeObjectURL(objectUrl);
+          } catch (err) {
+            showToast(`Could not decode ${file.name}. Try JPG, PNG, or WEBP.`, 'warn');
+          }
+        }
+        renderAll();
+      }
+
+      function generateFallbackSampleDataUrl(type) {
+        const c = document.createElement('canvas');
+        c.width = 960;
+        c.height = 680;
+        const ctx = c.getContext('2d');
+
+        if (type === 'exterior') {
+          const sky = ctx.createLinearGradient(0, 0, 0, 420);
+          sky.addColorStop(0, '#1D4ED8');
+          sky.addColorStop(1, '#93C5FD');
+          ctx.fillStyle = sky;
+          ctx.fillRect(0, 0, 960, 420);
+          ctx.fillStyle = '#E5E7EB';
+          ctx.fillRect(0, 420, 960, 260);
+          ctx.fillStyle = '#F8FAFC';
+          ctx.fillRect(140, 140, 680, 310);
+          ctx.fillStyle = '#0F766E';
+          ctx.beginPath();
+          ctx.ellipse(480, 140, 340, 75, 0, Math.PI, 0);
+          ctx.fill();
+          ctx.fillStyle = '#1E293B';
+          for (let i = 0; i < 6; i++) {
+            ctx.fillRect(190 + i * 105, 200, 56, 95);
+            ctx.fillRect(190 + i * 105, 325, 56, 125);
+          }
+        } else if (type === 'food') {
+          ctx.fillStyle = '#78350F';
+          ctx.fillRect(0, 0, 960, 680);
+          ctx.fillStyle = '#FFFFFF';
+          ctx.beginPath();
+          ctx.arc(480, 340, 230, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#F59E0B';
+          ctx.beginPath();
+          ctx.ellipse(430, 320, 110, 62, -0.25, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#3E2723';
+          ctx.beginPath();
+          ctx.arc(565, 385, 55, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.fillStyle = '#27272A';
+          ctx.fillRect(0, 0, 960, 680);
+          ctx.fillStyle = '#F59E0B';
+          ctx.beginPath();
+          ctx.arc(280, 140, 34, 0, Math.PI * 2);
+          ctx.arc(680, 140, 34, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#52525B';
+          ctx.fillRect(140, 410, 260, 150);
+          ctx.fillRect(560, 410, 260, 150);
+        }
+        return c.toDataURL('image/jpeg', 0.9);
+      }
+
+      async function loadRealSampleShots() {
+        btnLoadSamples.disabled = true;
+        const originalBtnHtml = btnLoadSamples.innerHTML;
+        btnLoadSamples.innerHTML = `<span class="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin"></span> Loading Real Photos...`;
+
+        photos = [];
+        activePhotoId = null;
+
+        // Verified CORS-friendly Wikimedia Commons real photographs
+        const sampleSpecs = [
+          {
+            fileTitle: 'File:Basilica_Palladiana_Vicenza.jpg',
+            displayName: 'Basilica_Palladiana_Exterior.jpg',
+            fallbackType: 'exterior'
+          },
+          {
+            fileTitle: 'File:Croissant_and_espresso_at_Signora_Delizia.jpg',
+            displayName: 'Espresso_Croissant_Cafe.jpg',
+            fallbackType: 'food'
+          },
+          {
+            fileTitle: 'File:College_Street_Coffee_House.jpg',
+            displayName: 'Historic_Coffee_House_Interior.jpg',
+            fallbackType: 'interior'
+          }
+        ];
+
+        let loadedRemoteCount = 0;
+
+        for (const spec of sampleSpecs) {
+          try {
+            const apiUrl = `https://commons.wikimedia.org/w/api.php?action=query&titles=${encodeURIComponent(spec.fileTitle)}&prop=imageinfo&iiprop=url&iiurlwidth=960&format=json&origin=*`;
+            const res = await fetch(apiUrl);
+            const data = await res.json();
+            const pages = data?.query?.pages || {};
+            const firstPage = Object.values(pages)[0];
+            const thumbUrl = firstPage?.imageinfo?.[0]?.thumburl || firstPage?.imageinfo?.[0]?.url;
+
+            if (!thumbUrl) throw new Error('No Wikimedia URL returned');
+            const img = await loadImageFromUrl(thumbUrl, true);
+            await addPhotoFromImageElement(img, spec.displayName);
+            loadedRemoteCount++;
+          } catch (err) {
+            const fbUrl = generateFallbackSampleDataUrl(spec.fallbackType);
+            const fbImg = await loadImageFromUrl(fbUrl, false);
+            await addPhotoFromImageElement(fbImg, spec.displayName);
+          }
+        }
+
+        // Select #1 highest-scoring shot automatically
+        if (photos.length > 0) {
+          const sorted = getRankedPhotos();
+          activePhotoId = sorted[0].id;
+        }
+
+        btnLoadSamples.disabled = false;
+        btnLoadSamples.innerHTML = originalBtnHtml;
+        renderAll();
+
+        if (loadedRemoteCount === 3) {
+          showToast('Loaded 3 real photographs (Exterior, Food & Interior) for comparison!', 'success');
+        } else {
+          showToast('Loaded 3 sample shots (offline fallback active for unreachable images).', 'info');
+        }
+      }
+
+      async function reclassifyAndEvaluateAll() {
+        for (const p of photos) {
+          if (!p.categoryManual) {
+            const neural = await classifyPhotoScene(p.imgEl);
+            p.category = neural.category;
+            p.neuralConfidence = neural.confidence;
+            p.engineUsed = neural.engineUsed;
+            p.rawTags = neural.rawTags;
+          }
+          evaluatePhoto(p);
+        }
+        renderAll();
+      }
+
+      // =========================================================================
+      // UI RENDERING (Thumbnails, Comparison Leaderboard & Active Inspector)
+      // =========================================================================
+      function getRankedPhotos() {
+        return [...photos].sort((a, b) => {
+          if (a.isCompliant !== b.isCompliant) return a.isCompliant ? -1 : 1;
+          return b.scores.overall - a.scores.overall;
+        });
+      }
+
+      function renderAll() {
+        const count = photos.length;
+        photoCountBadge.textContent = `${count} / ${MAX_PHOTOS} Photos Loaded`;
+        btnClearAll.classList.toggle('hidden', count === 0);
+        thumbnailsWrapper.classList.toggle('hidden', count === 0);
+        emptyStateGuide.classList.toggle('hidden', count > 0);
+        inspectorSection.classList.toggle('hidden', count === 0);
+        comparisonSection.classList.toggle('hidden', count < 2);
+
+        if (count === 0) return;
+
+        modeIndicatorPill.textContent = count >= 2
+          ? `Multi-Photo Comparison (${count} Shots)`
+          : 'Single Photo Mode';
+
+        const ranked = getRankedPhotos();
+        if (!photos.some((p) => p.id === activePhotoId)) {
+          activePhotoId = ranked[0].id;
+        }
+
+        renderThumbnails(ranked);
+        if (count >= 2) {
+          renderComparisonLeaderboard(ranked);
+        }
+        renderInspector(ranked);
+      }
+
+      function renderThumbnails(ranked) {
+        thumbnailsGrid.innerHTML = '';
+        photos.forEach((p) => {
+          const rankIndex = ranked.findIndex((r) => r.id === p.id) + 1;
+          const isSelected = p.id === activePhotoId;
+          const safeName = escapeHtml(p.name);
+          const safeCat = escapeHtml(p.category);
+          const card = document.createElement('div');
+          card.className = `group relative rounded-xl overflow-hidden border-2 transition cursor-pointer bg-white ${
+            isSelected ? 'border-[#F97316] ring-2 ring-orange-500/20' : 'border-zinc-200 hover:border-zinc-400'
+          }`;
+          card.innerHTML = `
+            <div class="aspect-[4/3] bg-zinc-900 relative overflow-hidden">
+              <img src="${p.dataUrl}" alt="${safeName}" class="w-full h-full object-cover" />
+              <span class="absolute top-2 left-2 px-2 py-0.5 rounded-md text-[10px] font-extrabold ${
+                rankIndex === 1 && photos.length >= 2 ? 'bg-[#F97316] text-white' : 'bg-[#18181B]/90 text-white'
+              }">
+                ${photos.length >= 2 ? '#' + rankIndex : 'Shot'}
+              </span>
+              <span class="absolute top-2 right-2 px-2 py-0.5 rounded-md text-[11px] font-extrabold bg-white/95 text-[#18181B] shadow-sm">
+                ${p.scores.overall}
+              </span>
+              <button type="button" data-remove-id="${p.id}" title="Remove photo" class="absolute bottom-2 right-2 w-6 h-6 rounded-lg bg-black/75 hover:bg-red-600 text-white text-xs font-bold opacity-0 group-hover:opacity-100 transition flex items-center justify-center cursor-pointer">
+                &times;
+              </button>
+            </div>
+            <div class="p-2">
+              <p class="text-[11px] font-bold text-[#18181B] truncate">${safeName}</p>
+              <p class="text-[10px] text-zinc-500 truncate">${safeCat}</p>
+            </div>
+          `;
+          card.addEventListener('click', (e) => {
+            const remBtn = e.target.closest('[data-remove-id]');
+            if (remBtn) {
+              e.stopPropagation();
+              photos = photos.filter((item) => item.id !== p.id);
+              renderAll();
+              return;
+            }
+            activePhotoId = p.id;
+            renderAll();
+          });
+          thumbnailsGrid.appendChild(card);
+        });
+      }
+
+      function renderComparisonLeaderboard(ranked) {
+        const winner = ranked[0];
+        const runnerUp = ranked[1];
+        const safeWinnerName = escapeHtml(winner.name);
+        const safeRunnerName = escapeHtml(runnerUp.name);
+
+        // Build comparative rationale against runner-up
+        const advantages = [];
+        if (winner.scores.sharpness > runnerUp.scores.sharpness + 3) advantages.push('superior edge sharpness');
+        if (winner.scores.exposure > runnerUp.scores.exposure + 3) advantages.push('better tonal exposure');
+        if (winner.scores.placeUtility > runnerUp.scores.placeUtility + 3) advantages.push('higher informative clarity');
+        if (winner.scores.composition > runnerUp.scores.composition + 3) advantages.push('stronger 3×3 framing balance');
+        const whyText = advantages.length
+          ? `Selected over #2 (${safeRunnerName}) for ${advantages.slice(0, 2).join(' and ')}.`
+          : `Highest overall balanced score (${winner.scores.overall}/100) across technical and perceptual criteria.`;
+
+        winnerBanner.innerHTML = `
+          <div class="flex items-center gap-4">
+            <img src="${winner.dataUrl}" alt="${safeWinnerName}" class="w-20 h-16 sm:w-24 sm:h-20 rounded-xl object-cover border-2 border-[#F97316] shrink-0" />
+            <div>
+              <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#F97316] text-white text-[11px] font-extrabold uppercase tracking-wider mb-1">
+                #1 Recommended Pick
+              </div>
+              <h3 class="text-base sm:text-lg font-extrabold text-white">${safeWinnerName}</h3>
+              <p class="text-xs sm:text-sm text-zinc-300 mt-0.5">${whyText}</p>
+            </div>
+          </div>
+          <div class="flex items-center gap-4 self-end lg:self-center shrink-0">
+            <div class="text-right">
+              <div class="text-2xl sm:text-3xl font-extrabold text-[#F97316] leading-none">${winner.scores.overall}<span class="text-sm text-zinc-400">/100</span></div>
+              <div class="text-[11px] text-zinc-400 mt-1">${escapeHtml(winner.category)}</div>
+            </div>
+          </div>
+        `;
+
+        comparisonTableBody.innerHTML = '';
+        ranked.forEach((p, idx) => {
+          const rank = idx + 1;
+          const isSelected = p.id === activePhotoId;
+          const statusColor = p.status === 'Ready to Publish'
+            ? 'bg-emerald-100 text-emerald-800'
+            : p.status === 'Good — Minor Tweaks'
+              ? 'bg-amber-100 text-amber-800'
+              : 'bg-red-100 text-red-800';
+
+          const tr = document.createElement('tr');
+          tr.className = `cursor-pointer transition ${isSelected ? 'bg-orange-50/70' : 'hover:bg-zinc-50'}`;
+          tr.innerHTML = `
+            <td class="py-3 px-4">
+              <div class="flex items-center gap-2.5">
+                <span class="w-6 h-6 rounded-lg flex items-center justify-center text-xs font-extrabold shrink-0 ${
+                  rank === 1 ? 'bg-[#F97316] text-white' : 'bg-zinc-200 text-zinc-700'
+                }">#${rank}</span>
+                <div class="min-w-0">
+                  <div class="font-bold text-[#18181B] truncate max-w-[160px]">${escapeHtml(p.name)}</div>
+                  <div class="text-[11px] text-zinc-500">${escapeHtml(p.category)}</div>
+                </div>
+              </div>
+            </td>
+            <td class="py-3 px-3 font-extrabold text-[#18181B]">${p.scores.overall}</td>
+            <td class="py-3 px-3 text-zinc-600">${p.scores.techQuality}</td>
+            <td class="py-3 px-3 text-zinc-600">${p.scores.sharpness}</td>
+            <td class="py-3 px-3 text-zinc-600">${p.scores.exposure}</td>
+            <td class="py-3 px-3 text-zinc-600">${p.scores.composition}</td>
+            <td class="py-3 px-3 text-zinc-600">${p.scores.colorScore}</td>
+            <td class="py-3 px-3 text-zinc-600">${p.scores.recognizability}</td>
+            <td class="py-3 px-3 text-zinc-600">${p.scores.placeUtility}</td>
+            <td class="py-3 px-4">
+              <span class="px-2.5 py-1 rounded-full text-[11px] font-bold whitespace-nowrap ${statusColor}">${escapeHtml(p.status)}</span>
+            </td>
+          `;
+          tr.addEventListener('click', () => {
+            activePhotoId = p.id;
+            renderAll();
+          });
+          comparisonTableBody.appendChild(tr);
+        });
+      }
+
+      function renderInspector(ranked) {
+        const photo = photos.find((p) => p.id === activePhotoId) || ranked[0];
+        if (!photo) return;
+
+        const rank = ranked.findIndex((r) => r.id === photo.id) + 1;
+        activePhotoRankTag.textContent = photos.length >= 2 ? `Rank #${rank} of ${photos.length}` : 'Inspecting Shot';
+        activePhotoRankTag.className = `px-2.5 py-1 rounded-lg text-xs font-bold ${
+          rank === 1 && photos.length >= 2 ? 'bg-[#F97316] text-white' : 'bg-[#18181B] text-white'
+        }`;
+
+        activePhotoDimensions.textContent = `${photo.metrics.width} × ${photo.metrics.height} px (${photo.metrics.megapixels.toFixed(1)} MP)`;
+        activePhotoPreview.src = photo.dataUrl;
+        activePhotoName.textContent = photo.name;
+        activePhotoOrientation.textContent = photo.metrics.orientation;
+
+        // Client-Side AI Vision Metadata (MobileNetV2)
+        activeNeuralConfidence.textContent = `${photo.neuralConfidence}% conf.`;
+        activeSceneBadge.textContent = photo.category;
+        activeEngineBadge.textContent = photo.engineUsed;
+        activeNeuralTags.innerHTML = (photo.rawTags || [])
+          .map((tag) => `<span class="px-2 py-0.5 rounded bg-white border border-zinc-200 text-[10px] font-mono text-zinc-600">${escapeHtml(tag)}</span>`)
+          .join('');
+
+        // Category Override Pills
+        categorySourceTag.textContent = photo.categoryManual ? 'Manual Override' : 'Auto-Routed';
+        categorySourceTag.className = `text-[10px] font-semibold px-2 py-0.5 rounded ${
+          photo.categoryManual ? 'bg-orange-100 text-[#EA580C]' : 'bg-zinc-100 text-zinc-600'
+        }`;
+
+        catPillButtons.forEach((btn) => {
+          const catVal = btn.getAttribute('data-cat-pill');
+          const active = photo.category === catVal;
+          btn.className = `cat-pill-btn px-2.5 py-1.5 rounded-xl border text-xs font-semibold text-left transition cursor-pointer ${
+            active
+              ? 'bg-[#18181B] text-white border-[#18181B]'
+              : 'bg-[#F8FAFC] text-zinc-700 border-zinc-200 hover:border-[#F97316]'
+          }`;
+        });
+
+        // Compliance Controls
+        chkOriginal.checked = photo.compliance.original;
+        chkNoText.checked = photo.compliance.noText;
+        chkSubject.checked = photo.compliance.clearSubject;
+
+        if (photo.isCompliant) {
+          complianceBadge.textContent = 'Compliant';
+          complianceBadge.className = 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800';
+          complianceWarningBox.classList.add('hidden');
+        } else {
+          complianceBadge.textContent = 'Capped (≤58)';
+          complianceBadge.className = 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-900';
+          complianceWarningBox.classList.remove('hidden');
+          complianceWarningBox.textContent = 'One or more quality guideline checks are unchecked. Overall score is capped at 58/100 so non-compliant media is never recommended for upload.';
+        }
+
+        // Histogram
+        histogramStats.textContent = `Mean: ${Math.round(photo.metrics.meanLum)} | Clip: ${photo.metrics.clipPercent.toFixed(1)}%`;
+        drawHistogram(photo.metrics.histogram);
+
+        // Overall Score & Status
+        overallScoreValue.textContent = photo.scores.overall;
+        publishStatusBadge.textContent = photo.status;
+        publishStatusBadge.className = `px-3 py-1 rounded-full text-xs font-bold ${
+          photo.status === 'Ready to Publish'
+            ? 'bg-emerald-100 text-emerald-800'
+            : photo.status === 'Good — Minor Tweaks'
+              ? 'bg-amber-100 text-amber-800'
+              : 'bg-red-100 text-red-800'
+        }`;
+
+        scoreSummaryLine.textContent = photo.status === 'Ready to Publish'
+          ? `Strong technical fidelity and ${photo.category.toLowerCase()} framing suitable for public showcases.`
+          : photo.status === 'Good — Minor Tweaks'
+            ? 'Solid capture with minor lighting or framing adjustments recommended before publishing.'
+            : 'Significant exposure, focus, or guideline compliance issues detected — review tips below.';
+
+        // 7 Weighted Breakdown Bars
+        const criteria = [
+          { label: 'Technical Quality', weight: '20%', val: photo.scores.techQuality },
+          { label: 'Sharpness & Focus', weight: '15%', val: photo.scores.sharpness },
+          { label: 'Exposure & Light', weight: '15%', val: photo.scores.exposure },
+          { label: 'Composition & Balance', weight: '15%', val: photo.scores.composition },
+          { label: 'Place Utility', weight: '15%', val: photo.scores.placeUtility },
+          { label: 'Colors & White Balance', weight: '10%', val: photo.scores.colorScore },
+          { label: 'Subject Recognizability', weight: '10%', val: photo.scores.recognizability }
+        ];
+
+        metricsBreakdownList.innerHTML = criteria.map((c) => {
+          const barColor = c.val >= 80 ? 'bg-[#F97316]' : c.val >= 65 ? 'bg-amber-500' : 'bg-red-500';
+          return `
+            <div>
+              <div class="flex items-center justify-between text-xs mb-1">
+                <span class="font-semibold text-[#18181B]">${c.label} <span class="text-zinc-400 font-normal">(${c.weight})</span></span>
+                <span class="font-extrabold text-[#18181B]">${c.val} / 100</span>
+              </div>
+              <div class="w-full h-2 rounded-full bg-zinc-200 overflow-hidden">
+                <div class="h-full rounded-full ${barColor} progress-fill" style="width: ${c.val}%"></div>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        // Strengths & Suggestions Lists
+        strengthsList.innerHTML = (photo.strengths.length ? photo.strengths : ['Adequate baseline image structure.'])
+          .map((s) => `<li class="flex items-start gap-2"><span class="text-emerald-600 font-bold mt-0.5">&bull;</span><span>${escapeHtml(s)}</span></li>`)
+          .join('');
+
+        suggestionsList.innerHTML = photo.suggestions
+          .map((s) => `<li class="flex items-start gap-2"><span class="text-[#F97316] font-bold mt-0.5">&bull;</span><span>${escapeHtml(s)}</span></li>`)
+          .join('');
+      }
+
+      function drawHistogram(histogram) {
+        if (!histogramCanvas || !histogram) return;
+        const dpr = window.devicePixelRatio || 1;
+        const rect = histogramCanvas.getBoundingClientRect();
+        const width = Math.max(240, rect.width || 320);
+        const height = 112;
+        histogramCanvas.width = width * dpr;
+        histogramCanvas.height = height * dpr;
+
+        const ctx = histogramCanvas.getContext('2d');
+        ctx.scale(dpr, dpr);
+        ctx.clearRect(0, 0, width, height);
+
+        // Subtle grid lines
+        ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+        ctx.lineWidth = 1;
+        [0.25, 0.5, 0.75].forEach((pos) => {
+          ctx.beginPath();
+          ctx.moveTo(width * pos, 0);
+          ctx.lineTo(width * pos, height);
+          ctx.stroke();
+        });
+
+        let maxVal = 1;
+        for (let i = 2; i < 254; i++) {
+          if (histogram[i] > maxVal) maxVal = histogram[i];
+        }
+
+        const grad = ctx.createLinearGradient(0, 0, 0, height);
+        grad.addColorStop(0, '#F97316');
+        grad.addColorStop(1, 'rgba(249, 115, 22, 0.18)');
+        ctx.fillStyle = grad;
+
+        ctx.beginPath();
+        ctx.moveTo(0, height);
+        const barW = width / 256;
+        for (let i = 0; i < 256; i++) {
+          const norm = Math.min(1, histogram[i] / maxVal);
+          const y = height - norm * (height - 8);
+          ctx.lineTo(i * barW, y);
+        }
+        ctx.lineTo(width, height);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // =========================================================================
+      // EVENT LISTENERS
+      // =========================================================================
+      dropzone.addEventListener('click', () => fileInput.click());
+      dropzone.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          fileInput.click();
+        }
+      });
+
+      dropzone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        dropzone.classList.add('dropzone-active');
+      });
+      dropzone.addEventListener('dragleave', () => {
+        dropzone.classList.remove('dropzone-active');
+      });
+      dropzone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dropzone.classList.remove('dropzone-active');
+        if (e.dataTransfer?.files) handleFiles(e.dataTransfer.files);
+      });
+
+      fileInput.addEventListener('change', (e) => {
+        if (e.target.files) handleFiles(e.target.files);
+        fileInput.value = '';
+      });
+
+      btnLoadSamples.addEventListener('click', loadRealSampleShots);
+
+      btnClearAll.addEventListener('click', () => {
+        photos = [];
+        activePhotoId = null;
+        renderAll();
+        showToast('Workspace cleared.', 'info');
+      });
+
+      btnReanalyzeAll.addEventListener('click', async () => {
+        await reclassifyAndEvaluateAll();
+        showToast('All loaded photos re-analyzed.', 'success');
+      });
+
+      // Category override pills
+      catPillButtons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const photo = photos.find((p) => p.id === activePhotoId);
+          if (!photo) return;
+          photo.category = btn.getAttribute('data-cat-pill');
+          photo.categoryManual = true;
+          evaluatePhoto(photo);
+          renderAll();
+        });
+      });
+
+      // Compliance checkboxes
+      [chkOriginal, chkNoText, chkSubject].forEach((chk) => {
+        chk.addEventListener('change', () => {
+          const photo = photos.find((p) => p.id === activePhotoId);
+          if (!photo) return;
+          photo.compliance.original = chkOriginal.checked;
+          photo.compliance.noText = chkNoText.checked;
+          photo.compliance.clearSubject = chkSubject.checked;
+          evaluatePhoto(photo);
+          renderAll();
+        });
+      });
+
+      // Guide Modal Controls
+      btnOpenGuide.addEventListener('click', () => guideModal.classList.remove('hidden'));
+      btnCloseGuideModal.addEventListener('click', () => guideModal.classList.add('hidden'));
+      btnDoneGuideModal.addEventListener('click', () => guideModal.classList.add('hidden'));
+      guideModal.addEventListener('click', (e) => {
+        if (e.target === guideModal) guideModal.classList.add('hidden');
+      });
+
+      // Escape key closes open modal
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          guideModal.classList.add('hidden');
+        }
+      });
+
+      // Redraw luminance histogram cleanly on viewport resize / mobile rotation
+      let resizeTimer = null;
+      window.addEventListener('resize', () => {
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(() => {
+          const active = photos.find((p) => p.id === activePhotoId);
+          if (active && active.metrics) {
+            drawHistogram(active.metrics.histogram);
+          }
+        }, 120);
+      });
+    })();
+  </script>
+</body>
+</html>

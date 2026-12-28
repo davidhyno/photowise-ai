@@ -9,7 +9,7 @@ Free, privacy-first browser photo analyzer that scores sharpness, exposure, and 
 
 All analysis runs **100% locally inside your browser** (desktop or mobile). Your photos are never uploaded to external servers, requiring zero setup and no account.
 
-- **Live Web App:** `https://[YOUR-GITHUB-USERNAME].github.io/photowise-ai/` *(replace with your GitHub username after enabling GitHub Pages)*
+- **Live Web App:** `https://davidhyno.github.io/photowise-ai/` 
 - **Main File:** `index.html` (single-file application with embedded PWA support)
 
 ## Key Features

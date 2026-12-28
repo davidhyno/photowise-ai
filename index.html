@@ -142,12 +142,12 @@
               <p class="text-xs text-zinc-600">Drop JPG, PNG, or WEBP files into the workspace, or click <strong>Load 3 Sample Shots</strong> to test immediately with real examples.</p>
             </div>
             <div class="p-3.5 rounded-xl bg-[#F8FAFC] border border-zinc-200">
-              <div class="font-bold text-[#18181B] mb-1">2. Single vs. Comparison Mode</div>
-              <p class="text-xs text-zinc-600">1 photo opens a deep diagnostic report; 2–5 photos activate the <strong>Ranked Leaderboard</strong> and crown the <strong>#1 Recommended Pick</strong>.</p>
+              <div class="font-bold text-[#18181B] mb-1">2. Inspect, Preview Fix &amp; Compare</div>
+              <p class="text-xs text-zinc-600">1 photo opens a deep report with the tonal advisor and <strong>Preview Fix</strong>; 2–5 photos activate the <strong>Ranked Leaderboard</strong> and crown the <strong>#1 Recommended Pick</strong>.</p>
             </div>
             <div class="p-3.5 rounded-xl bg-[#F8FAFC] border border-zinc-200">
               <div class="font-bold text-[#18181B] mb-1">3. Scene Category Override</div>
-              <p class="text-xs text-zinc-600">The AI Vision engine detects <em>Food</em>, <em>Interior</em>, or <em>Exterior</em> automatically, or you can override the category manually at any time.</p>
+              <p class="text-xs text-zinc-600">The AI Vision engine detects <em>Food</em>, <em>Interior</em>, or <em>Exterior</em> automatically, or you can override the category manually to recalibrate scores and exposure targets.</p>
             </div>
             <div class="p-3.5 rounded-xl bg-[#F8FAFC] border border-zinc-200">
               <div class="font-bold text-[#18181B] mb-1">4. Guideline Compliance Check</div>
@@ -164,8 +164,9 @@
           </h3>
           <ul class="space-y-2 text-xs">
             <li><strong class="text-[#18181B]">AI Vision Engine (MobileNetV2):</strong> A lightweight neural network that runs directly in your browser to recognize food, drinks, interiors, and architectural exteriors automatically with zero setup.</li>
-            <li><strong class="text-[#18181B]">Luminance Tonal Histogram:</strong> Shows light distribution from <strong>Shadows (0)</strong> through <strong>Midtones (128)</strong> to <strong>Highlights (255)</strong>.</li>
-            <li><strong class="text-[#18181B]">Mean &amp; Clip (Clipping):</strong> <em>Mean</em> is average brightness (ideal ~115–135); <em>Clip</em> is the % of pure-white blown highlights or crushed blacks (closer to 0% is better).</li>
+            <li><strong class="text-[#18181B]">Luminance Tonal Histogram:</strong> Shows light distribution from <strong>Shadows (0)</strong> through <strong>Midtones (128)</strong> to <strong>Highlights (255)</strong>, with dashed lines for the <strong>Current Mean</strong> (white) and category <strong>Target</strong> (emerald: 128 outdoor/food, 116 interior), plus a shift arrow when they differ by 8+ levels.</li>
+            <li><strong class="text-[#18181B]">Mean &amp; Clip (Blacks vs. Whites):</strong> <em>Mean</em> is average brightness (ideal ~115–135); <em>Clip</em> reports the total % plus separate <strong>Blacks (0–5)</strong> and <strong>Whites (250–255)</strong> loss. Edge bars turn <strong>red</strong> whenever either side reaches 0.5% or higher.</li>
+            <li><strong class="text-[#18181B]">Suggested Tonal Adjustments &amp; Preview Fix:</strong> Three slider cards estimate starting offsets for <strong>Shadows</strong> (-100 to +100 scale), <strong>Midtones</strong> (EV stops &amp; level delta), and <strong>Highlights</strong> (-100 to +100 scale). Click <strong>Preview Fix</strong> to simulate a non-destructive auto-tone curve while keeping the original score intact.</li>
             <li><strong class="text-[#18181B]">Laplacian Edge Sharpness:</strong> Mathematical measure of edge crispness and optical focus fidelity.</li>
             <li><strong class="text-[#18181B]">Center Saliency &amp; Bokeh:</strong> Measures how clearly the central subject stands out from the background; soft background blur (<em>bokeh</em>) is rewarded for <em>Food &amp; Drink</em> shots.</li>
           </ul>
@@ -175,7 +176,7 @@
         <section class="space-y-2.5 pt-2 border-t border-zinc-200">
           <h3 class="text-sm sm:text-base font-extrabold text-[#18181B] flex items-center gap-2">
             <span class="px-2 py-0.5 rounded-md bg-orange-100 text-[#EA580C] text-xs">3</span>
-            How the Scoring &amp; Ranking Algorithms Work
+            How the Scoring &amp; Tonal Algorithms Work
           </h3>
           <p class="text-xs text-zinc-600">
             Each image is converted to perceptual Rec. 709 luminance (<code class="font-mono bg-zinc-100 px-1 py-0.5 rounded">Y = 0.2126R + 0.7152G + 0.0722B</code>) and scored across <strong>7 weighted criteria (100% total)</strong>:
@@ -190,6 +191,9 @@
             <div class="p-2.5 rounded-xl bg-zinc-100 font-semibold text-[#18181B]">Recognizability <span class="text-[#EA580C] font-extrabold">10%</span></div>
             <div class="p-2.5 rounded-xl bg-[#18181B] text-white font-semibold">Compliance Cap <span class="text-orange-400 font-extrabold">&le;58</span></div>
           </div>
+          <p class="text-xs text-zinc-600">
+            <strong>Tonal Adjustment Estimator:</strong> Extracts luminance percentiles (<strong>p5</strong> black point, <strong>p50</strong> median, <strong>p95</strong> white point) and clipping shares to compute Shadows, Highlights, and logarithmic EV Midtone shifts toward the category target (128 outdoor/food, 116 interior). <strong>Preview Fix</strong> applies a smooth 256-entry perceptual LUT in memory without modifying the image or score.
+          </p>
           <p class="text-xs text-zinc-600">
             In <strong>Multi-Photo Comparison</strong>, compliant photos are ranked by overall weighted score, and the winner is compared directly against the runner-up to explain why it provides the best visual documentation.
           </p>
@@ -219,7 +223,7 @@
                 </tr>
                 <tr>
                   <td class="py-2 px-3 font-semibold text-[#18181B]">Clear, Sharp &amp; Well-Lit Imagery</td>
-                  <td class="py-2 px-3 text-zinc-600"><strong>Laplacian Sharpness, Exposure &amp; Color Cast</strong> metrics penalize blur, severe underexposure, blown highlights, and heavy filters.</td>
+                  <td class="py-2 px-3 text-zinc-600"><strong>Laplacian Sharpness, Exposure, Tonal Advisor &amp; Color Cast</strong> metrics penalize blur, underexposure, blown highlights, and heavy filters while suggesting exact tonal fixes.</td>
                 </tr>
                 <tr>
                   <td class="py-2 px-3 font-semibold text-[#18181B]">Firsthand Original Captures Only</td>
@@ -374,6 +378,9 @@
             <!-- Image Preview Container -->
             <div class="relative rounded-xl overflow-hidden bg-zinc-900 border border-zinc-200 aspect-[4/3] flex items-center justify-center">
               <img id="active-photo-preview" src="" alt="Selected photograph preview" class="max-h-full max-w-full object-contain" />
+              <span id="preview-fix-overlay-tag" class="hidden absolute top-2.5 left-2.5 px-2.5 py-1 rounded-lg bg-[#F97316]/95 text-white text-[10px] font-extrabold uppercase tracking-wider shadow-md pointer-events-none">
+                Auto-Tone Preview &bull; Original Score Kept
+              </span>
             </div>
 
             <div class="mt-3 flex items-center justify-between gap-2 text-xs text-zinc-600">
@@ -457,7 +464,7 @@
 
           <!-- Real Luminance Histogram Card -->
           <div class="glass-card rounded-2xl p-4 sm:p-5">
-            <div class="flex items-center justify-between mb-2">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
               <h3 class="text-xs font-bold uppercase tracking-wider text-zinc-600">Luminance Tonal Histogram</h3>
               <span id="histogram-stats" class="text-[11px] font-mono text-zinc-500">Mean: 0 | Clip: 0%</span>
             </div>
@@ -468,6 +475,29 @@
               <span>Shadows (0)</span>
               <span>Midtones (128)</span>
               <span>Highlights (255)</span>
+            </div>
+            <!-- Clipping Breakdown & Visual Marker Legend -->
+            <div class="flex flex-wrap items-center justify-between gap-2 mt-2 pt-2 border-t border-zinc-100 text-[10px] text-zinc-500">
+              <div class="flex items-center gap-3">
+                <span class="inline-flex items-center gap-1"><span class="w-2 h-0.5 bg-white border border-zinc-400 inline-block"></span> Current Mean</span>
+                <span class="inline-flex items-center gap-1"><span class="w-2 h-0.5 bg-emerald-500 inline-block"></span> Target</span>
+                <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-sm bg-red-500 inline-block"></span> Clipped</span>
+              </div>
+              <span id="histogram-clip-breakdown" class="font-mono text-[10px] text-zinc-600">Blacks: 0.0% | Whites: 0.0%</span>
+            </div>
+
+            <!-- Actionable Tonal Adjustment Advisor -->
+            <div class="mt-3.5 pt-3.5 border-t border-zinc-200">
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                <div>
+                  <h4 class="text-[11px] font-bold uppercase tracking-wider text-[#18181B]">Suggested Tonal Adjustments</h4>
+                  <p class="text-[10px] text-zinc-500">Estimated slider offsets for Lightroom, Snapseed, or Photos apps</p>
+                </div>
+                <button id="btn-toggle-tonal-preview" type="button" class="px-2.5 py-1.5 rounded-lg border border-zinc-300 bg-[#F8FAFC] hover:border-[#F97316] text-[11px] font-bold text-[#18181B] transition cursor-pointer shrink-0">
+                  Preview Fix
+                </button>
+              </div>
+              <div id="tonal-adjustments-grid" class="grid grid-cols-1 sm:grid-cols-3 gap-2"></div>
             </div>
           </div>
         </div>
@@ -655,7 +685,7 @@
       const MAX_PHOTOS = 5;
       let photos = [];
       let activePhotoId = null;
-
+      let tonalPreviewActive = false;
       const toastContainer = document.getElementById('toast-container');
       const engineStatusDot = document.getElementById('engine-status-dot');
       const engineStatusText = document.getElementById('engine-status-text');
@@ -686,6 +716,7 @@
       const activePhotoRankTag = document.getElementById('active-photo-rank-tag');
       const activePhotoDimensions = document.getElementById('active-photo-dimensions');
       const activePhotoPreview = document.getElementById('active-photo-preview');
+      const previewFixOverlayTag = document.getElementById('preview-fix-overlay-tag');
       const activePhotoName = document.getElementById('active-photo-name');
       const activePhotoOrientation = document.getElementById('active-photo-orientation');
 
@@ -703,8 +734,10 @@
       const complianceWarningBox = document.getElementById('compliance-warning-box');
 
       const histogramStats = document.getElementById('histogram-stats');
+      const histogramClipBreakdown = document.getElementById('histogram-clip-breakdown');
       const histogramCanvas = document.getElementById('histogram-canvas');
-
+      const btnToggleTonalPreview = document.getElementById('btn-toggle-tonal-preview');
+      const tonalAdjustmentsGrid = document.getElementById('tonal-adjustments-grid');
       const overallScoreValue = document.getElementById('overall-score-value');
       const publishStatusBadge = document.getElementById('publish-status-badge');
       const scoreSummaryLine = document.getElementById('score-summary-line');
@@ -890,6 +923,11 @@
 
         let sumLum = 0;
         let clippedCount = 0;
+        let shadowClipCount = 0;
+        let highlightClipCount = 0;
+        let shadowsCount = 0;
+        let midtonesCount = 0;
+        let highlightsCount = 0;
         let sumSat = 0;
         let sumR = 0, sumG = 0, sumB = 0;
 
@@ -911,7 +949,17 @@
           const bin = Math.min(255, Math.max(0, Math.round(y)));
           histogram[bin]++;
 
-          if (y >= 250 || y <= 5) clippedCount++;
+          if (y <= 5) {
+            clippedCount++;
+            shadowClipCount++;
+          } else if (y >= 250) {
+            clippedCount++;
+            highlightClipCount++;
+          }
+
+          if (bin <= 63) shadowsCount++;
+          else if (bin <= 191) midtonesCount++;
+          else highlightsCount++;
 
           const maxC = Math.max(r, g, b);
           const minC = Math.min(r, g, b);
@@ -921,24 +969,47 @@
 
         const meanLum = sumLum / totalPixels;
         const clipPercent = (clippedCount / totalPixels) * 100;
+        const shadowClipPct = (shadowClipCount / totalPixels) * 100;
+        const highlightClipPct = (highlightClipCount / totalPixels) * 100;
+        const shadowsPct = (shadowsCount / totalPixels) * 100;
+        const midtonesPct = (midtonesCount / totalPixels) * 100;
+        const highlightsPct = (highlightsCount / totalPixels) * 100;
         const meanSat = sumSat / totalPixels;
 
-        // RMS Contrast
-        let sqDiffSum = 0;
-        for (let i = 0; i < totalPixels; i++) {
-          const d = lum[i] - meanLum;
-          sqDiffSum += d * d;
-        }
-        const rmsContrast = Math.sqrt(sqDiffSum / totalPixels);
+        // Luminance percentiles (p5 = black point, p50 = median, p95 = white point)
+        const getPercentile = (pct) => {
+          const target = totalPixels * pct;
+          let acc = 0;
+          for (let i = 0; i < 256; i++) {
+            acc += histogram[i];
+            if (acc >= target) return i;
+          }
+          return 255;
+        };
+        const p5 = getPercentile(0.05);
+        const p50 = getPercentile(0.50);
+        const p95 = getPercentile(0.95);
 
-        // Color balance deviation
+        // Color cast deviation (average RGB channel offset from neutral gray)
         const avgR = sumR / totalPixels;
         const avgG = sumG / totalPixels;
         const avgB = sumB / totalPixels;
-        const avgAll = (avgR + avgG + avgB) / 3 || 1;
-        const castDeviation = (Math.abs(avgR - avgAll) + Math.abs(avgG - avgAll) + Math.abs(avgB - avgAll)) / avgAll;
+        const meanRGB = (avgR + avgG + avgB) / 3 || 1;
+        const castDeviation = (
+          Math.abs(avgR - meanRGB) +
+          Math.abs(avgG - meanRGB) +
+          Math.abs(avgB - meanRGB)
+        ) / (3 * meanRGB);
 
-        // Laplacian edge sharpness & spatial distribution (center vs outer, left vs right)
+        // RMS contrast (standard deviation of Rec. 709 luminance)
+        let varLumSum = 0;
+        for (let i = 0; i < totalPixels; i++) {
+          const diff = lum[i] - meanLum;
+          varLumSum += diff * diff;
+        }
+        const rmsContrast = Math.sqrt(varLumSum / totalPixels);
+
+        // Laplacian edge sharpness & center saliency
         let lapSum = 0;
         let lapSqSum = 0;
         let lapCount = 0;
@@ -996,6 +1067,14 @@
           histogram,
           meanLum,
           clipPercent,
+          shadowClipPct,
+          highlightClipPct,
+          shadowsPct,
+          midtonesPct,
+          highlightsPct,
+          p5,
+          p50,
+          p95,
           rmsContrast,
           meanSat,
           castDeviation,
@@ -1008,21 +1087,192 @@
       }
 
       // =========================================================================
+      // SMART TONAL ADJUSTMENT ADVISOR & NON-DESTRUCTIVE AUTO-TONE PREVIEW
+      // =========================================================================
+      function computeTonalAdjustments(m, cat) {
+        const clampRange = (v, min, max) => Math.max(min, Math.min(max, v));
+        const targetLum = cat === 'Interior Space' ? 116 : 128;
+
+        // 1. Shadows (-100 to +100 slider estimate, lifting crushed blacks or deepening milky ones)
+        let shadowVal = 0;
+        if (m.shadowClipPct >= 1.2 || m.shadowsPct > 30 || m.p5 < 10) {
+          const rawLift = (m.shadowClipPct * 1.8) + Math.max(0, m.shadowsPct - 26) * 0.85 + Math.max(0, 14 - m.p5) * 0.7;
+          shadowVal = Math.round(clampRange(rawLift, 8, 85));
+        } else if (m.shadowClipPct < 0.2 && m.shadowsPct < 10 && m.p5 > 36) {
+          const rawDrop = -((m.p5 - 30) * 0.8 + Math.max(0, 12 - m.shadowsPct) * 1.1);
+          shadowVal = Math.round(clampRange(rawDrop, -60, -8));
+        } else {
+          shadowVal = Math.round(clampRange((14 - m.p5) * 0.25, -6, 6));
+        }
+
+        const shadowTip = shadowVal >= 45
+          ? 'Lift crushed black areas'
+          : shadowVal >= 12
+            ? 'Open up dark shadow detail'
+            : shadowVal <= -12
+              ? 'Deepen blacks for contrast'
+              : 'Balanced shadows';
+
+        // 2. Highlights (-100 to +100 slider estimate, recovering blown highlights or boosting dull whites)
+        let highlightVal = 0;
+        if (m.highlightClipPct >= 1.0 || m.p95 >= 248 || m.highlightsPct > 28) {
+          const rawRecover = -((m.highlightClipPct * 2.2) + Math.max(0, m.highlightsPct - 24) * 0.9 + Math.max(0, m.p95 - 236) * 1.05);
+          highlightVal = Math.round(clampRange(rawRecover, -85, -8));
+        } else if (m.highlightClipPct < 0.2 && m.p95 < 206 && m.highlightsPct < 10) {
+          const rawBoost = (218 - m.p95) * 0.65 + Math.max(0, 12 - m.highlightsPct) * 1.0;
+          highlightVal = Math.round(clampRange(rawBoost, 8, 60));
+        } else {
+          highlightVal = Math.round(clampRange((228 - m.p95) * 0.2, -6, 6));
+        }
+
+        const highlightTip = highlightVal <= -40
+          ? 'Recover clipped highlights'
+          : highlightVal <= -12
+            ? 'Soften bright highlights'
+            : highlightVal >= 12
+              ? 'Add lift to dull whites'
+              : 'Balanced highlights';
+
+        // 3. Midtones / Exposure (EV stop estimate + exact level shift toward category targetLum)
+        const midRef = clampRange(m.meanLum * 0.65 + m.p50 * 0.35, 18, 242);
+        let rawEv = Math.log2(targetLum / midRef) * 0.65;
+        if (rawEv > 0 && m.highlightClipPct > 3.5) rawEv *= 0.6;
+        if (rawEv < 0 && m.shadowClipPct > 3.5) rawEv *= 0.6;
+
+        const evShift = Math.round(clampRange(rawEv, -1.8, 1.8) * 10) / 10;
+        const meanDelta = Math.round(targetLum - m.meanLum);
+        const midtoneSlider = Math.round(clampRange(evShift * 45, -85, 85));
+
+        const midtoneTip = evShift >= 0.6
+          ? 'Raise exposure noticeably'
+          : evShift >= 0.2
+            ? 'Brighten midtones slightly'
+            : evShift <= -0.6
+              ? 'Lower exposure noticeably'
+              : evShift <= -0.2
+                ? 'Dim midtones slightly'
+                : 'Balanced exposure';
+
+        const hasMeaningfulAdjustment =
+          Math.abs(shadowVal) >= 12 || Math.abs(highlightVal) >= 12 || Math.abs(evShift) >= 0.2;
+
+        return {
+          targetLum,
+          meanDelta,
+          shadows: {
+            slider: shadowVal,
+            label: `${shadowVal > 0 ? '+' : ''}${shadowVal}`,
+            sharePct: m.shadowsPct,
+            clipPct: m.shadowClipPct,
+            tip: shadowTip,
+            needsChange: Math.abs(shadowVal) >= 12
+          },
+          midtones: {
+            ev: evShift,
+            slider: midtoneSlider,
+            label: `${evShift > 0 ? '+' : ''}${evShift.toFixed(1)} EV`,
+            levelShiftLabel: `${meanDelta > 0 ? '+' : ''}${meanDelta} lvl`,
+            currentMean: Math.round(m.meanLum),
+            targetMean: targetLum,
+            sharePct: m.midtonesPct,
+            tip: midtoneTip,
+            needsChange: Math.abs(evShift) >= 0.2
+          },
+          highlights: {
+            slider: highlightVal,
+            label: `${highlightVal > 0 ? '+' : ''}${highlightVal}`,
+            sharePct: m.highlightsPct,
+            clipPct: m.highlightClipPct,
+            tip: highlightTip,
+            needsChange: Math.abs(highlightVal) >= 12
+          },
+          hasMeaningfulAdjustment
+        };
+      }
+
+      function buildTonePreviewDataUrl(photo) {
+        if (photo._tonalPreviewUrl && photo._tonalPreviewCat === photo.category) {
+          return photo._tonalPreviewUrl;
+        }
+        const adj = photo.tonalAdjustments;
+        if (!adj) return photo.dataUrl;
+
+        const img = photo.imgEl;
+        const w = img.naturalWidth || img.width;
+        const h = img.naturalHeight || img.height;
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        ctx.drawImage(img, 0, 0, w, h);
+
+        const imgData = ctx.getImageData(0, 0, w, h);
+        const data = imgData.data;
+
+        // Precompute smooth 256-entry perceptual luminance tone curve LUT
+        const sNorm = adj.shadows.slider / 100;
+        const hNorm = adj.highlights.slider / 100;
+        const invGamma = 1 / Math.pow(1.0 + Math.abs(adj.midtones.ev) * 0.48, adj.midtones.ev >= 0 ? 1 : -1);
+        const lut = new Float32Array(256);
+
+        for (let i = 0; i < 256; i++) {
+          const x = i / 255;
+          let y = Math.pow(x, invGamma);
+          const shadowMask = Math.pow(Math.max(0, 1 - x), 2.1) * (0.28 + 0.72 * Math.sin(Math.min(1, x / 0.55) * Math.PI * 0.5));
+          const toeLift = sNorm > 0 ? sNorm * 0.055 * Math.pow(1 - x, 3) : 0;
+          y += sNorm * 0.24 * shadowMask + toeLift;
+          const highMask = Math.pow(Math.max(0, x), 2.1) * (1 - 0.15 * Math.pow(x, 4));
+          y += hNorm * 0.22 * highMask;
+          lut[i] = Math.max(0, Math.min(255, y * 255));
+        }
+
+        // Apply curve while blending ratio & additive shifts to keep colors natural
+        for (let i = 0; i < data.length; i += 4) {
+          const r = data[i];
+          const g = data[i + 1];
+          const b = data[i + 2];
+          const yOld = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+          const yNew = lut[Math.min(255, Math.max(0, Math.round(yOld)))];
+
+          if (yOld < 4) {
+            const add = yNew - yOld;
+            data[i] = Math.min(255, Math.max(0, r + add));
+            data[i + 1] = Math.min(255, Math.max(0, g + add));
+            data[i + 2] = Math.min(255, Math.max(0, b + add));
+          } else {
+            const ratio = Math.min(2.4, yNew / yOld);
+            const add = yNew - yOld;
+            const blend = 0.30;
+            data[i] = Math.min(255, Math.max(0, (r * ratio) * (1 - blend) + (r + add) * blend));
+            data[i + 1] = Math.min(255, Math.max(0, (g * ratio) * (1 - blend) + (g + add) * blend));
+            data[i + 2] = Math.min(255, Math.max(0, (b * ratio) * (1 - blend) + (b + add) * blend));
+          }
+        }
+
+        ctx.putImageData(imgData, 0, 0);
+        photo._tonalPreviewUrl = canvas.toDataURL('image/jpeg', 0.90);
+        photo._tonalPreviewCat = photo.category;
+        return photo._tonalPreviewUrl;
+      }
+
+      // =========================================================================
       // CATEGORY-CALIBRATED SCORING ENGINE (7 WEIGHTED CRITERIA)
       // =========================================================================
       function evaluatePhoto(photo) {
         const m = photo.metrics;
         const cat = photo.category;
-        const clamp = (v) => Math.max(12, Math.min(99, Math.round(v)));
+        const clamp = (v) => Math.max(0, Math.min(100, Math.round(v)));
 
-        // 1. Sharpness (15%) — calibrated for bokeh in Food & Drink
-        let sharpnessBase = Math.min(98, 38 + Math.sqrt(Math.max(0, m.lapVariance)) * 1.45);
+        // 1. Sharpness & Focus (15%) — Laplacian variance with category-aware bokeh handling
+        let sharpnessBase;
         if (cat === 'Food & Drink') {
-          const centerFocus = Math.min(99, 44 + m.centerSharp * 2.1);
-          const bokehBonus = m.saliencyRatio > 1.25 ? 7 : 0;
-          sharpnessBase = Math.max(sharpnessBase, centerFocus + bokehBonus);
-        } else if (cat === 'Exterior & Architecture') {
-          if (m.lapVariance < 180) sharpnessBase -= 6;
+          // Reward crisp foreground subject even when background is softly blurred (bokeh)
+          const effectiveEdge = Math.max(m.centerSharp * 1.4, Math.sqrt(Math.max(0, m.lapVariance)));
+          sharpnessBase = 44 + Math.min(50, effectiveEdge * 1.35);
+          if (m.saliencyRatio > 1.15) sharpnessBase += 5;
+        } else {
+          // Interiors & Exteriors need overall edge sharpness across the frame
+          sharpnessBase = 42 + Math.min(54, Math.sqrt(Math.max(0, m.lapVariance)) * 1.45);
         }
         const sharpness = clamp(sharpnessBase);
 
@@ -1080,6 +1330,9 @@
           weightedScore = Math.min(58, weightedScore);
         }
 
+        // Compute actionable Shadows / Midtones / Highlights offsets
+        const tonalAdjustments = computeTonalAdjustments(m, cat);
+
         // Strengths & Suggestions
         const strengths = [];
         const suggestions = [];
@@ -1092,7 +1345,18 @@
           suggestions.push('Hold steady or tap to focus on the main subject to increase edge crispness.');
         }
 
-        if (exposure >= 80) {
+        if (exposure >= 80 && !tonalAdjustments.hasMeaningfulAdjustment) {
+          strengths.push(`Well-balanced tonal exposure (mean luminance ${Math.round(m.meanLum)}/255) with minimal clipping.`);
+        } else if (tonalAdjustments.hasMeaningfulAdjustment) {
+          const clipNote = m.shadowClipPct >= 1.5
+            ? ` (${m.shadowClipPct.toFixed(1)}% black clip)`
+            : m.highlightClipPct >= 1.5
+              ? ` (${m.highlightClipPct.toFixed(1)}% white clip)`
+              : '';
+          suggestions.push(
+            `Suggested tonal adjustment${clipNote}: Shadows ${tonalAdjustments.shadows.label}, Midtones ${tonalAdjustments.midtones.label} (${tonalAdjustments.midtones.levelShiftLabel}), Highlights ${tonalAdjustments.highlights.label}.`
+          );
+        } else if (exposure >= 80) {
           strengths.push(`Well-balanced tonal exposure (mean luminance ${Math.round(m.meanLum)}/255) with minimal highlight clipping.`);
         } else if (m.meanLum < 95) {
           suggestions.push('Image is slightly underexposed; lift shadows or shoot with stronger natural light.');
@@ -1134,6 +1398,7 @@
           recognizability,
           placeUtility
         };
+        photo.tonalAdjustments = tonalAdjustments;
         photo.isCompliant = isCompliant;
         photo.status = status;
         photo.strengths = strengths;
@@ -1442,10 +1707,12 @@
             if (remBtn) {
               e.stopPropagation();
               photos = photos.filter((item) => item.id !== p.id);
+              tonalPreviewActive = false;
               renderAll();
               return;
             }
             activePhotoId = p.id;
+            tonalPreviewActive = false;
             renderAll();
           });
           thumbnailsGrid.appendChild(card);
@@ -1525,6 +1792,7 @@
           `;
           tr.addEventListener('click', () => {
             activePhotoId = p.id;
+            tonalPreviewActive = false;
             renderAll();
           });
           comparisonTableBody.appendChild(tr);
@@ -1542,7 +1810,8 @@
         }`;
 
         activePhotoDimensions.textContent = `${photo.metrics.width} × ${photo.metrics.height} px (${photo.metrics.megapixels.toFixed(1)} MP)`;
-        activePhotoPreview.src = photo.dataUrl;
+        activePhotoPreview.src = tonalPreviewActive ? buildTonePreviewDataUrl(photo) : photo.dataUrl;
+        previewFixOverlayTag.classList.toggle('hidden', !tonalPreviewActive);
         activePhotoName.textContent = photo.name;
         activePhotoOrientation.textContent = photo.metrics.orientation;
 
@@ -1579,16 +1848,29 @@
           complianceBadge.textContent = 'Compliant';
           complianceBadge.className = 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800';
           complianceWarningBox.classList.add('hidden');
+          complianceWarningBox.textContent = '';
         } else {
-          complianceBadge.textContent = 'Capped (≤58)';
-          complianceBadge.className = 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-900';
+          complianceBadge.textContent = 'Flagged (Cap 58)';
+          complianceBadge.className = 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800';
           complianceWarningBox.classList.remove('hidden');
-          complianceWarningBox.textContent = 'One or more quality guideline checks are unchecked. Overall score is capped at 58/100 so non-compliant media is never recommended for upload.';
+          const failed = [];
+          if (!photo.compliance.original) failed.push('non-original / heavily edited photo');
+          if (!photo.compliance.noText) failed.push('text overlays, borders, or watermarks');
+          if (!photo.compliance.clearSubject) failed.push('unclear or irrelevant main subject');
+          complianceWarningBox.textContent = `Score capped at 58/100 due to guideline flag(s): ${failed.join(', ')}.`;
         }
 
-        // Histogram
+        // Histogram & Tonal Adjustment Advisor
         histogramStats.textContent = `Mean: ${Math.round(photo.metrics.meanLum)} | Clip: ${photo.metrics.clipPercent.toFixed(1)}%`;
-        drawHistogram(photo.metrics.histogram);
+        histogramClipBreakdown.textContent = `Blacks: ${photo.metrics.shadowClipPct.toFixed(1)}% | Whites: ${photo.metrics.highlightClipPct.toFixed(1)}%`;
+        drawHistogram(photo.metrics.histogram, photo.tonalAdjustments);
+        renderTonalAdvisor(photo.tonalAdjustments);
+
+        // Toggle button state
+        btnToggleTonalPreview.textContent = tonalPreviewActive ? 'Show Original' : 'Preview Fix';
+        btnToggleTonalPreview.className = tonalPreviewActive
+          ? 'px-2.5 py-1.5 rounded-lg bg-[#F97316] hover:bg-[#EA580C] border border-[#F97316] text-[11px] font-bold text-white transition cursor-pointer shrink-0'
+          : 'px-2.5 py-1.5 rounded-lg border border-zinc-300 bg-[#F8FAFC] hover:border-[#F97316] text-[11px] font-bold text-[#18181B] transition cursor-pointer shrink-0';
 
         // Overall Score & Status
         overallScoreValue.textContent = photo.scores.overall;
@@ -1643,7 +1925,60 @@
           .join('');
       }
 
-      function drawHistogram(histogram) {
+      function renderTonalAdvisor(adj) {
+        if (!tonalAdjustmentsGrid || !adj) return;
+        const cards = [
+          {
+            title: 'Shadows (0)',
+            badge: adj.shadows.label,
+            sub: `Area ${Math.round(adj.shadows.sharePct)}% • Clip ${adj.shadows.clipPct.toFixed(1)}%`,
+            tip: adj.shadows.tip,
+            slider: adj.shadows.slider,
+            needsChange: adj.shadows.needsChange
+          },
+          {
+            title: `Midtones (${adj.midtones.targetMean})`,
+            badge: adj.midtones.label,
+            sub: `Mean ${adj.midtones.currentMean} → ${adj.midtones.targetMean} (${adj.midtones.levelShiftLabel})`,
+            tip: adj.midtones.tip,
+            slider: adj.midtones.slider,
+            needsChange: adj.midtones.needsChange
+          },
+          {
+            title: 'Highlights (255)',
+            badge: adj.highlights.label,
+            sub: `Area ${Math.round(adj.highlights.sharePct)}% • Clip ${adj.highlights.clipPct.toFixed(1)}%`,
+            tip: adj.highlights.tip,
+            slider: adj.highlights.slider,
+            needsChange: adj.highlights.needsChange
+          }
+        ];
+
+        tonalAdjustmentsGrid.innerHTML = cards.map((c) => {
+          const pct = Math.max(0, Math.min(100, 50 + (c.slider / 2)));
+          const barLeft = Math.min(50, pct);
+          const barWidth = Math.abs(pct - 50);
+          const accentText = c.needsChange ? 'text-[#EA580C]' : 'text-emerald-700';
+          const accentBorder = c.needsChange ? 'border-orange-200 bg-orange-50/40' : 'border-emerald-200 bg-emerald-50/40';
+          const barFill = c.needsChange ? 'bg-[#F97316]' : 'bg-emerald-500';
+          return `
+            <div class="p-2.5 rounded-xl border ${accentBorder} flex flex-col justify-between gap-1.5">
+              <div class="flex items-baseline justify-between gap-1">
+                <span class="text-[10px] font-bold text-zinc-600 truncate">${escapeHtml(c.title)}</span>
+                <span class="text-xs font-extrabold font-mono ${accentText} shrink-0">${escapeHtml(c.badge)}</span>
+              </div>
+              <div class="relative h-1.5 rounded-full bg-zinc-200 overflow-hidden">
+                <span class="absolute top-0 bottom-0 left-1/2 w-px bg-zinc-400"></span>
+                <span class="absolute top-0 bottom-0 ${barFill} rounded-full" style="left: ${barLeft}%; width: ${Math.max(c.needsChange ? 4 : 2, barWidth)}%;"></span>
+              </div>
+              <div class="text-[9px] font-mono text-zinc-500 leading-tight">${escapeHtml(c.sub)}</div>
+              <div class="text-[10px] font-medium text-zinc-700 leading-tight">${escapeHtml(c.tip)}</div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      function drawHistogram(histogram, tonal) {
         if (!histogramCanvas || !histogram) return;
         const dpr = window.devicePixelRatio || 1;
         const rect = histogramCanvas.getBoundingClientRect();
@@ -1656,10 +1991,10 @@
         ctx.scale(dpr, dpr);
         ctx.clearRect(0, 0, width, height);
 
-        // Subtle grid lines
-        ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+        // Subtle zone dividers for Shadows (0-63), Midtones (64-191), Highlights (192-255)
+        ctx.strokeStyle = 'rgba(255,255,255,0.10)';
         ctx.lineWidth = 1;
-        [0.25, 0.5, 0.75].forEach((pos) => {
+        [64 / 255, 192 / 255].forEach((pos) => {
           ctx.beginPath();
           ctx.moveTo(width * pos, 0);
           ctx.lineTo(width * pos, height);
@@ -1681,12 +2016,73 @@
         const barW = width / 256;
         for (let i = 0; i < 256; i++) {
           const norm = Math.min(1, histogram[i] / maxVal);
-          const y = height - norm * (height - 8);
+          const y = height - norm * (height - 14);
           ctx.lineTo(i * barW, y);
         }
         ctx.lineTo(width, height);
         ctx.closePath();
         ctx.fill();
+
+        // Highlight clipped black (0-5) and white (250-255) bars in crimson when clipping is significant
+        if (tonal) {
+          ctx.fillStyle = 'rgba(239, 68, 68, 0.90)';
+          if (tonal.shadows.clipPct >= 0.5) {
+            for (let i = 0; i <= 5; i++) {
+              const norm = Math.min(1, histogram[i] / maxVal);
+              const bh = Math.max(4, norm * (height - 14));
+              ctx.fillRect(i * barW, height - bh, Math.max(1.5, barW), bh);
+            }
+          }
+          if (tonal.highlights.clipPct >= 0.5) {
+            for (let i = 250; i <= 255; i++) {
+              const norm = Math.min(1, histogram[i] / maxVal);
+              const bh = Math.max(4, norm * (height - 14));
+              ctx.fillRect(i * barW, height - bh, Math.max(1.5, barW), bh);
+            }
+          }
+
+          // Vertical markers for Current Mean (white dashed) and Target Midtone (emerald dashed)
+          const curX = (tonal.midtones.currentMean / 255) * width;
+          const tgtX = (tonal.midtones.targetMean / 255) * width;
+
+          ctx.save();
+          ctx.setLineDash([3, 3]);
+          ctx.lineWidth = 1.4;
+
+          ctx.strokeStyle = 'rgba(52, 211, 153, 0.85)';
+          ctx.beginPath();
+          ctx.moveTo(tgtX, 6);
+          ctx.lineTo(tgtX, height);
+          ctx.stroke();
+
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+          ctx.beginPath();
+          ctx.moveTo(curX, 6);
+          ctx.lineTo(curX, height);
+          ctx.stroke();
+          ctx.restore();
+
+          // Small shift bar connecting Current Mean -> Target when difference >= 8 levels
+          if (Math.abs(tonal.meanDelta) >= 8) {
+            ctx.strokeStyle = '#34D399';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(curX, 6);
+            ctx.lineTo(tgtX, 6);
+            ctx.stroke();
+            const dir = tgtX > curX ? 1 : -1;
+            ctx.beginPath();
+            ctx.moveTo(tgtX - dir * 5, 3);
+            ctx.lineTo(tgtX, 6);
+            ctx.lineTo(tgtX - dir * 5, 9);
+            ctx.stroke();
+          }
+
+          ctx.fillStyle = '#FFFFFF';
+          ctx.beginPath();
+          ctx.arc(curX, 6, 2.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
 
       // =========================================================================
@@ -1723,8 +2119,16 @@
       btnClearAll.addEventListener('click', () => {
         photos = [];
         activePhotoId = null;
+        tonalPreviewActive = false;
         renderAll();
         showToast('Workspace cleared.', 'info');
+      });
+
+      btnToggleTonalPreview.addEventListener('click', () => {
+        const photo = photos.find((p) => p.id === activePhotoId);
+        if (!photo) return;
+        tonalPreviewActive = !tonalPreviewActive;
+        renderInspector(getRankedPhotos());
       });
 
       btnReanalyzeAll.addEventListener('click', async () => {
@@ -1779,7 +2183,7 @@
         resizeTimer = setTimeout(() => {
           const active = photos.find((p) => p.id === activePhotoId);
           if (active && active.metrics) {
-            drawHistogram(active.metrics.histogram);
+            drawHistogram(active.metrics.histogram, active.tonalAdjustments);
           }
         }, 120);
       });

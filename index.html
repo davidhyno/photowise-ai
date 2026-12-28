@@ -1,10 +1,299 @@
-<!-- ... existing code ... -->
-            <li><strong class="text-[#18181B]">Suggested Tonal Adjustments &amp; Preview Fix:</strong> Three slider cards estimate starting offsets for <strong>Shadows</strong> (-100 to +100 scale), <strong>Midtones</strong> (EV stops &amp; level delta), and <strong>Highlights</strong> (-100 to +100 scale). Click <strong>Preview Fix</strong> to simulate a non-destructive auto-tone curve and recalculate the live histogram, all 7 sub-scores, and overall Quality Score with the exact before/after delta while keeping the original score saved.</li>
-<!-- ... existing code ... -->
-          <p class="text-xs text-zinc-600">
-            <strong>Tonal Adjustment Estimator:</strong> Extracts luminance percentiles (<strong>p5</strong> black point, <strong>p50</strong> median, <strong>p95</strong> white point) and clipping shares to compute Shadows, Highlights, and logarithmic EV Midtone shifts toward the category target (128 outdoor/food, 116 interior). <strong>Preview Fix</strong> applies a smooth 256-entry perceptual LUT in memory and re-runs the exact pixel scoring engine on the simulated image so you can measure the real score impact without modifying the original file.
-          </p>
-<!-- ... existing code ... -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>PhotoWise AI — Smart Photo Quality Analyzer &amp; Comparison Lab</title>
+  <meta name="description" content="Free, privacy-first browser photo analyzer that scores sharpness, exposure, and framing, suggests tonal fixes, and compares 2–5 shots using client-side AI (MobileNetV2). Zero server uploads." />
+
+  <!-- PWA & Mobile Web App Metadata (icons & manifest injected dynamically below) -->
+  <meta name="theme-color" content="#18181B" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="PhotoWise AI" />
+  <link id="dynamic-favicon" rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%2318181B'/%3E%3Ccircle cx='32' cy='32' r='16' fill='none' stroke='%23F97316' stroke-width='5'/%3E%3Ccircle cx='32' cy='32' r='6' fill='%23F97316'/%3E%3Ccircle cx='46' cy='18' r='4' fill='%2310B981'/%3E%3C/svg%3E" />
+
+  <!-- Fonts & Tailwind CSS -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Client-Side AI Vision: TensorFlow.js & MobileNetV2 (zero-setup, runs locally in browser RAM) -->
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.1/dist/mobilenet.min.js" defer></script>
+
+  <style>
+    :root {
+      color-scheme: light;
+    }
+
+    html, body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background:
+        radial-gradient(circle at 12% 0%, rgba(249, 115, 22, 0.08), transparent 36%),
+        radial-gradient(circle at 88% 8%, rgba(24, 24, 27, 0.06), transparent 32%),
+        #F8FAFC;
+      color: #18181B;
+      min-height: 100vh;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .font-mono {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    .glass-card {
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(228, 228, 231, 0.92);
+      box-shadow: 0 8px 24px -16px rgba(24, 24, 27, 0.22);
+    }
+
+    .progress-fill {
+      transition: width 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    /* Single green blinking indicator for AI Vision Ready (MobileNetV2) */
+    @keyframes greenPulse {
+      0%, 100% {
+        opacity: 1;
+        transform: scale(1);
+        box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.65);
+      }
+      50% {
+        opacity: 0.45;
+        transform: scale(0.92);
+        box-shadow: 0 0 0 6px rgba(16, 185, 129, 0);
+      }
+    }
+
+    @keyframes amberPulse {
+      0%, 100% {
+        opacity: 1;
+      }
+      50% {
+        opacity: 0.35;
+      }
+    }
+
+    @keyframes scorePop {
+      0% { transform: scale(1); }
+      40% { transform: scale(1.06); }
+      100% { transform: scale(1); }
+    }
+
+    .dot-blink-green {
+      background-color: #10B981;
+      animation: greenPulse 1.5s ease-in-out infinite;
+    }
+
+    .dot-blink-amber {
+      background-color: #F59E0B;
+      animation: amberPulse 1.2s ease-in-out infinite;
+    }
+
+    .dot-solid-amber {
+      background-color: #F59E0B;
+    }
+
+    .score-pop {
+      animation: scorePop 0.28s ease-out;
+    }
+
+    .safe-header {
+      padding-top: max(0.75rem, env(safe-area-inset-top));
+    }
+
+    .safe-footer {
+      padding-bottom: max(1.75rem, env(safe-area-inset-bottom));
+    }
+
+    /* Subtle scrollbar for mobile leaderboard table */
+    .thin-scroll::-webkit-scrollbar {
+      height: 6px;
+      width: 6px;
+    }
+    .thin-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .thin-scroll::-webkit-scrollbar-thumb {
+      background: rgba(161, 161, 170, 0.45);
+      border-radius: 999px;
+    }
+  </style>
+</head>
+<body class="flex flex-col min-h-screen">
+
+  <!-- Toast Notification Container (replaces alert/confirm) -->
+  <div id="toast-container" class="fixed top-20 right-4 z-[90] flex flex-col gap-2 max-w-sm pointer-events-none"></div>
+
+  <!-- Top Application Header -->
+  <header class="sticky top-0 z-40 border-b border-zinc-200/80 bg-white/90 backdrop-blur-md safe-header">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 pb-3 flex flex-wrap items-center justify-between gap-3">
+      <!-- Brand Identity -->
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-10 h-10 rounded-xl bg-[#18181B] flex items-center justify-center shadow-sm shrink-0 border border-zinc-800">
+          <svg class="w-5 h-5 text-[#F97316]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z" />
+            <circle cx="12" cy="13" r="3.5" />
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-[#18181B] truncate">PhotoWise AI</h1>
+            <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-orange-50 text-[#EA580C] border border-orange-200/80">100% Local</span>
+          </div>
+          <p class="text-[11px] sm:text-xs text-zinc-500 truncate">Smart Photo Quality Analyzer &amp; Multi-Shot Lab</p>
+        </div>
+      </div>
+
+      <!-- Right Controls: Single AI Vision Status Badge + Sample Button + Guide -->
+      <div class="flex flex-wrap items-center gap-2">
+        <div id="ai-status-badge" class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-zinc-100 border border-zinc-200/90 text-[11px] sm:text-xs font-semibold text-zinc-700" role="status" aria-live="polite">
+          <span id="ai-status-dot" class="w-2.5 h-2.5 rounded-full dot-blink-amber shrink-0" aria-hidden="true"></span>
+          <span id="ai-status-text" class="whitespace-nowrap">Loading AI Vision...</span>
+        </div>
+
+        <button id="btn-load-samples" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F97316] hover:bg-[#EA580C] active:scale-[0.98] text-white text-xs font-bold shadow-sm transition cursor-pointer whitespace-nowrap">
+          <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+            <circle cx="8.5" cy="8.5" r="1.5" />
+            <path d="M21 15l-5-5L5 21" />
+          </svg>
+          <span>Load 3 Sample Shots</span>
+        </button>
+
+        <button id="btn-open-guide" type="button" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white hover:bg-zinc-50 border border-zinc-300 text-xs font-bold text-[#18181B] transition cursor-pointer whitespace-nowrap">
+          <span>? Guide</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 sm:py-7 space-y-5">
+
+    <!-- Upload Drop Zone -->
+    <section id="drop-zone" class="glass-card rounded-2xl p-5 sm:p-6 border-2 border-dashed border-zinc-300 hover:border-[#F97316] transition-colors cursor-pointer" aria-label="Upload photographs for analysis">
+      <input id="file-input" type="file" accept="image/jpeg,image/png,image/webp" multiple class="hidden" />
+      <div class="flex flex-col sm:flex-row items-center justify-between gap-4 text-center sm:text-left">
+        <div class="flex flex-col sm:flex-row items-center gap-4">
+          <div class="w-12 h-12 rounded-2xl bg-orange-50 border border-orange-200/80 flex items-center justify-center text-[#F97316] shrink-0">
+            <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="17 8 12 3 7 8" />
+              <line x1="12" y1="3" x2="12" y2="15" />
+            </svg>
+          </div>
+          <div>
+            <h2 class="text-sm sm:text-base font-extrabold text-[#18181B]">
+              Drop 1 to 5 photos here, or <button id="btn-browse-files" type="button" class="text-[#EA580C] underline underline-offset-2 hover:text-[#C2410C] cursor-pointer">browse files</button>
+            </h2>
+            <p class="text-xs text-zinc-500 mt-0.5">
+              Supports <strong>JPG, PNG, WEBP</strong> &bull; Analyzed <strong>100% locally</strong> in browser RAM — zero uploads, zero tracking.
+            </p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <span id="upload-limit-note" class="px-3 py-1 rounded-full text-[11px] font-semibold bg-zinc-100 text-zinc-600">0 / 5 shots loaded</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Loaded Photos Thumbnail Strip -->
+    <section id="photo-strip-section" class="hidden glass-card rounded-2xl p-3 sm:p-4">
+      <div class="flex items-center justify-between gap-2 mb-2.5">
+        <span id="photo-strip-count" class="text-xs font-bold uppercase tracking-wider text-zinc-500">Loaded Shots</span>
+        <button id="btn-clear-all" type="button" class="text-xs font-semibold text-zinc-500 hover:text-red-600 transition cursor-pointer">
+          Clear All
+        </button>
+      </div>
+      <div id="photo-strip-list" class="flex items-center gap-2.5 overflow-x-auto pb-1 thin-scroll"></div>
+    </section>
+
+    <!-- Empty State Banner -->
+    <section id="empty-state-panel" class="glass-card rounded-2xl p-8 sm:p-12 text-center space-y-4">
+      <div class="w-16 h-16 mx-auto rounded-2xl bg-[#18181B] flex items-center justify-center shadow-md border border-zinc-800">
+        <svg class="w-8 h-8 text-[#F97316]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 20h9" />
+          <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+        </svg>
+      </div>
+      <div class="max-w-xl mx-auto space-y-1.5">
+        <h2 class="text-xl sm:text-2xl font-extrabold text-[#18181B]">Make every shot count before you publish</h2>
+        <p class="text-sm text-zinc-600">
+          Upload a single shot for a deep technical &amp; tonal report—complete with <strong>Shadows / Midtones / Highlights</strong> adjustment suggestions and live score simulation—or upload <strong>2–5 similar shots</strong> to crown the #1 pick.
+        </p>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 max-w-3xl mx-auto pt-2 text-left">
+        <div class="p-3.5 rounded-xl bg-[#F8FAFC] border border-zinc-200/80">
+          <div class="text-xs font-extrabold text-[#18181B] mb-1">1. Instant Scene Detection</div>
+          <p class="text-[11px] text-zinc-500">Zero-setup MobileNetV2 classifies Food &amp; Drink, Interiors, and Exteriors directly in memory.</p>
+        </div>
+        <div class="p-3.5 rounded-xl bg-[#F8FAFC] border border-zinc-200/80">
+          <div class="text-xs font-extrabold text-[#18181B] mb-1">2. Tonal Advisor &amp; Preview Fix</div>
+          <p class="text-[11px] text-zinc-500">See exact slider offsets and simulate the real recalculated Quality Score before editing.</p>
+        </div>
+        <div class="p-3.5 rounded-xl bg-[#F8FAFC] border border-zinc-200/80">
+          <div class="text-xs font-extrabold text-[#18181B] mb-1">3. Multi-Shot Leaderboard</div>
+          <p class="text-[11px] text-zinc-500">Compare burst shots side by side across 7 weighted criteria to avoid posting duplicates.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main Analysis Workspace (Visible when >= 1 photo is loaded) -->
+    <div id="analysis-workspace" class="hidden space-y-5">
+
+      <!-- Multi-Photo Comparison Leaderboard (Visible when >= 2 photos are loaded) -->
+      <section id="leaderboard-section" class="hidden glass-card rounded-2xl overflow-hidden">
+        <div class="bg-[#18181B] text-white px-4 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="px-2 py-0.5 rounded-md bg-[#F97316] text-white text-[10px] font-extrabold uppercase tracking-wider">#1 Recommended Pick</span>
+              <h2 id="winner-banner-title" class="text-sm sm:text-base font-extrabold truncate">Winner</h2>
+            </div>
+            <p id="winner-banner-reason" class="text-xs text-zinc-300 mt-1">Comparing shots across 7 weighted perceptual and technical metrics.</p>
+          </div>
+          <span class="text-[11px] text-zinc-400 shrink-0">Ranked by original score &bull; Click any row to inspect</span>
+        </div>
+
+        <div class="overflow-x-auto thin-scroll">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="border-b border-zinc-200 bg-[#F8FAFC] text-[10px] uppercase tracking-wider text-zinc-500 font-bold">
+                <th class="py-2.5 px-4">Photo &amp; Category</th>
+                <th class="py-2.5 px-3">Overall</th>
+                <th class="py-2.5 px-3">Tech</th>
+                <th class="py-2.5 px-3">Sharp</th>
+                <th class="py-2.5 px-3">Expo</th>
+                <th class="py-2.5 px-3">Comp</th>
+                <th class="py-2.5 px-3">Util</th>
+                <th class="py-2.5 px-3">Color</th>
+                <th class="py-2.5 px-3">Subj</th>
+                <th class="py-2.5 px-4">Status</th>
+              </tr>
+            </thead>
+            <tbody id="comparison-table-body" class="divide-y divide-zinc-100 bg-white"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Active Photo Deep Inspector Grid -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+        <!-- Left Column: Preview, Histogram, Tonal Advisor, Category & Compliance -->
+        <div class="lg:col-span-5 space-y-4">
+
+          <!-- Photo Preview Card -->
+          <div class="glass-card rounded-2xl p-4 space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <span id="active-photo-rank-tag" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-[#18181B] text-white">Inspecting Shot</span>
+              <span id="active-photo-dimensions" class="text-[11px] font-mono text-zinc-500">0 × 0 px</span>
+            </div>
+
             <!-- Image Preview Container -->
             <div class="relative rounded-xl overflow-hidden bg-zinc-900 border border-zinc-200 aspect-[4/3] flex items-center justify-center">
               <img id="active-photo-preview" src="" alt="Selected photograph preview" class="max-h-full max-w-full object-contain" />
@@ -12,17 +301,48 @@
                 Auto-Tone Preview
               </span>
             </div>
-<!-- ... existing code ... -->
-          <!-- Real Luminance Histogram Card -->
-          <div class="glass-card rounded-2xl p-4 sm:p-5">
-            <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+
+            <div class="flex items-center justify-between gap-2 text-xs">
+              <span id="active-photo-name" class="font-bold text-[#18181B] truncate">photo.jpg</span>
+              <span id="active-photo-orientation" class="px-2 py-0.5 rounded-md bg-zinc-100 text-zinc-600 font-semibold text-[11px] shrink-0">Landscape</span>
+            </div>
+          </div>
+
+          <!-- Real Luminance Histogram & Tonal Adjustment Advisor Card -->
+          <div class="glass-card rounded-2xl p-4 sm:p-5 space-y-3.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="flex items-center gap-1.5">
                 <h3 class="text-xs font-bold uppercase tracking-wider text-zinc-600">Luminance Tonal Histogram</h3>
                 <span id="histogram-mode-tag" class="hidden px-1.5 py-0.5 rounded bg-orange-100 text-[#EA580C] text-[9px] font-extrabold uppercase tracking-wider">Fixed</span>
               </div>
               <span id="histogram-stats" class="text-[11px] font-mono text-zinc-500">Mean: 0 | Clip: 0%</span>
             </div>
-<!-- ... existing code ... -->
+
+            <div class="rounded-xl bg-[#18181B] p-2.5 border border-zinc-800">
+              <canvas id="histogram-canvas" class="w-full h-28 block"></canvas>
+              <div class="flex items-center justify-between text-[10px] text-zinc-400 font-mono mt-1.5 px-0.5">
+                <span>Shadows (0)</span>
+                <span>Midtones (128)</span>
+                <span>Highlights (255)</span>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-500">
+              <span id="histogram-clip-breakdown" class="font-mono">Blacks: 0.0% | Whites: 0.0%</span>
+              <span class="flex items-center gap-2 text-[10px]">
+                <span class="inline-flex items-center gap-1"><span class="w-2.5 h-0.5 bg-white border border-zinc-400 inline-block"></span>Mean</span>
+                <span class="inline-flex items-center gap-1"><span class="w-2.5 h-0.5 bg-emerald-500 inline-block"></span>Target</span>
+                <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-sm bg-red-500 inline-block"></span>Clip</span>
+              </span>
+            </div>
+
+            <!-- Suggested Tonal Adjustments & Preview Fix -->
+            <div class="pt-3 border-t border-zinc-200/80">
+              <div class="flex items-center justify-between gap-2 mb-2.5">
+                <div>
+                  <h4 class="text-xs font-bold uppercase tracking-wider text-[#18181B]">Suggested Tonal Adjustments</h4>
+                  <p class="text-[10px] text-zinc-500">Starting slider offsets for Lightroom, Snapseed, or Photos apps</p>
+                </div>
                 <button id="btn-toggle-tonal-preview" type="button" class="px-2.5 py-1.5 rounded-lg border border-zinc-300 bg-[#F8FAFC] hover:border-[#F97316] text-[11px] font-bold text-[#18181B] transition cursor-pointer shrink-0">
                   Preview Fix
                 </button>
@@ -31,8 +351,47 @@
               <div id="tonal-adjustments-grid" class="grid grid-cols-1 sm:grid-cols-3 gap-2"></div>
             </div>
           </div>
+
+          <!-- Scene Category Override Card -->
+          <div class="glass-card rounded-2xl p-4 sm:p-5 space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-zinc-600">Scene Category Override</h3>
+              <span id="ai-category-badge" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-zinc-100 text-zinc-700">Auto</span>
+            </div>
+            <p id="ai-predictions-line" class="text-[11px] text-zinc-500">Scene classification powered locally in browser memory.</p>
+            <div id="category-override-grid" class="grid grid-cols-2 gap-2"></div>
+          </div>
+
+          <!-- Guideline Compliance Checklist Card -->
+          <div class="glass-card rounded-2xl p-4 sm:p-5 space-y-3">
+            <div>
+              <h3 class="text-xs font-bold uppercase tracking-wider text-zinc-600">Guideline Compliance Check</h3>
+              <p class="text-[11px] text-zinc-500 mt-0.5">Aligned with public media quality &amp; contribution guidelines. Unchecking any item caps score at <strong>58/100</strong>.</p>
+            </div>
+            <div class="space-y-2.5 text-xs">
+              <label class="flex items-start gap-2.5 cursor-pointer select-none">
+                <input id="compliance-original" type="checkbox" checked class="mt-0.5 w-4 h-4 rounded accent-[#F97316] cursor-pointer" />
+                <span><strong class="text-[#18181B]">Original firsthand capture</strong> <span class="text-zinc-500">— not a screenshot, stock photo, or heavy collage.</span></span>
+              </label>
+              <label class="flex items-start gap-2.5 cursor-pointer select-none">
+                <input id="compliance-notext" type="checkbox" checked class="mt-0.5 w-4 h-4 rounded accent-[#F97316] cursor-pointer" />
+                <span><strong class="text-[#18181B]">No text overlays or watermarks</strong> <span class="text-zinc-500">— clean frame free of added borders or logos.</span></span>
+              </label>
+              <label class="flex items-start gap-2.5 cursor-pointer select-none">
+                <input id="compliance-subject" type="checkbox" checked class="mt-0.5 w-4 h-4 rounded accent-[#F97316] cursor-pointer" />
+                <span><strong class="text-[#18181B]">Clear relevant subject</strong> <span class="text-zinc-500">— clearly documents a place, interior, or dish (not a selfie).</span></span>
+              </label>
+            </div>
+            <div id="compliance-warning-box" class="hidden p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-800">
+              <strong>Compliance Cap Active (max 58/100):</strong> This shot is ranked below compliant photos until the guideline flags above are resolved.
+            </div>
+          </div>
+
         </div>
-<!-- ... existing code ... -->
+
+        <!-- Right Column: Quality Score Hero, 7 Weighted Bars & Tips -->
+        <div class="lg:col-span-7 space-y-4">
+
           <!-- Overall PhotoWise Score Hero Card -->
           <div class="glass-card rounded-2xl p-5 sm:p-6">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-zinc-200">
@@ -41,7 +400,7 @@
                   <span id="overall-score-value" class="text-3xl font-extrabold text-[#F97316] leading-none">0</span>
                   <span class="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 mt-1">/ 100</span>
                 </div>
-                <div>
+                <div class="min-w-0">
                   <div class="flex flex-wrap items-center gap-2 mb-1">
                     <h3 class="text-lg font-extrabold text-[#18181B]">PhotoWise Quality Score</h3>
                     <span id="score-mode-pill" class="hidden px-2 py-0.5 rounded-md bg-orange-100 text-[#EA580C] text-[10px] font-extrabold uppercase tracking-wider">
@@ -61,39 +420,464 @@
 
             <!-- 7 Weighted Parameters Breakdown -->
             <div class="mt-5">
-              <div class="flex items-center justify-between mb-3">
+              <div class="flex items-center justify-between gap-2 mb-3">
                 <h4 class="text-xs font-bold uppercase tracking-wider text-zinc-500">Weighted Perceptual &amp; Technical Breakdown</h4>
-                <span id="metrics-breakdown-subtitle" class="text-xs text-zinc-400">7 Criteria &bull; 100% Total Weight</span>
+                <span id="metrics-breakdown-subtitle" class="text-xs text-zinc-400 shrink-0">7 Criteria &bull; 100% Total Weight</span>
               </div>
               <div id="metrics-breakdown-list" class="space-y-3.5"></div>
             </div>
-<!-- ... existing code ... -->
-      const histogramStats = document.getElementById('histogram-stats');
+          </div>
+
+          <!-- Strengths & Improvement Tips Grid -->
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="glass-card rounded-2xl p-4 sm:p-5">
+              <div class="flex items-center gap-2 mb-3">
+                <span class="w-6 h-6 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center text-xs font-extrabold">✓</span>
+                <h4 class="text-xs font-bold uppercase tracking-wider text-[#18181B]">Detected Strengths</h4>
+              </div>
+              <ul id="strengths-list" class="space-y-2 text-xs text-zinc-700 leading-relaxed"></ul>
+            </div>
+
+            <div class="glass-card rounded-2xl p-4 sm:p-5">
+              <div class="flex items-center gap-2 mb-3">
+                <span class="w-6 h-6 rounded-lg bg-orange-100 text-[#EA580C] flex items-center justify-center text-xs font-extrabold">!</span>
+                <h4 class="text-xs font-bold uppercase tracking-wider text-[#18181B]">Issues &amp; Improvement Tips</h4>
+              </div>
+              <ul id="suggestions-list" class="space-y-2 text-xs text-zinc-700 leading-relaxed"></ul>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Footer & Independence Disclaimer -->
+  <footer class="mt-10 border-t border-zinc-200 bg-white/80 safe-footer">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 pt-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-[11px] text-zinc-500">
+      <p class="max-w-3xl leading-relaxed">
+        <strong class="text-[#18181B]">PhotoWise AI</strong> is an independent, 100% free, privacy-first web tool that processes all photographs locally inside your browser with zero server uploads. It is <strong>not affiliated with, endorsed by, or sponsored by</strong> any third-party mapping, directory, social, or review platform. Scores are heuristic client-side estimates aligned with public media quality principles.
+      </p>
+      <span class="font-mono text-zinc-400 shrink-0">MobileNetV2 + Rec. 709 Pixel Engine</span>
+    </div>
+  </footer>
+
+  <!-- User Guide Modal (? Guide) -->
+  <div id="guide-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="guide-modal-title">
+    <div id="guide-modal-backdrop" class="absolute inset-0 bg-[#18181B]/60 backdrop-blur-sm"></div>
+    <div class="relative bg-white rounded-2xl border border-zinc-200 shadow-2xl max-w-2xl w-full max-h-[86vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-4 bg-[#18181B] text-white flex items-center justify-between gap-3 shrink-0">
+        <div>
+          <h2 id="guide-modal-title" class="text-base font-extrabold">PhotoWise AI — Quick Guide &amp; Methodology</h2>
+          <p class="text-[11px] text-zinc-300">100% Local Browser Analysis &bull; Zero Server Uploads</p>
+        </div>
+        <button id="btn-close-guide" type="button" class="w-8 h-8 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 flex items-center justify-center text-sm font-bold cursor-pointer" aria-label="Close guide">
+          &times;
+        </button>
+      </div>
+
+      <div class="p-5 sm:p-6 overflow-y-auto space-y-4 text-xs text-zinc-700 leading-relaxed thin-scroll">
+        <div>
+          <h3 class="text-sm font-extrabold text-[#18181B] mb-1.5">1. How to Use the App</h3>
+          <ul class="list-disc pl-5 space-y-1.5">
+            <li><strong class="text-[#18181B]">Upload 1 to 5 Photos (JPG, PNG, WEBP):</strong> Inspect a single photograph in depth or compare 2–5 similar shots side by side to pick the strongest frame and avoid posting duplicates on public directories, reviews, or visual showcases.</li>
+            <li><strong class="text-[#18181B]">Zero-Setup AI Vision (MobileNetV2):</strong> The green blinking dot confirms that on-device scene classification is active. If offline, the app falls back seamlessly to the local Pixel Heuristic Engine.</li>
+            <li><strong class="text-[#18181B]">Suggested Tonal Adjustments &amp; Preview Fix:</strong> Three slider cards estimate starting offsets for <strong>Shadows</strong> (-100 to +100 scale), <strong>Midtones</strong> (EV stops &amp; level delta), and <strong>Highlights</strong> (-100 to +100 scale). Click <strong>Preview Fix</strong> to simulate a non-destructive auto-tone curve and recalculate the live histogram, all 7 sub-scores, and overall Quality Score with the exact before/after delta while keeping the original score saved.</li>
+            <li><strong class="text-[#18181B]">Category Override &amp; Compliance Checks:</strong> Manually change the detected scene type at any time, and confirm originality, no overlaid text/watermarks, and clear subject relevance. Non-compliant shots are capped at <strong>58/100</strong>.</li>
+          </ul>
+        </div>
+
+        <div class="p-3.5 rounded-xl bg-[#F8FAFC] border border-zinc-200 space-y-1.5">
+          <h3 class="text-xs font-extrabold uppercase tracking-wider text-[#18181B]">2. Luminance Histogram &amp; Tonal Estimator</h3>
+          <p class="text-xs text-zinc-600">
+            The histogram maps perceptual brightness (<strong>Rec. 709:</strong> Y = 0.2126R + 0.7152G + 0.0722B). The dashed white line marks the image <strong>Mean</strong>; the dashed emerald line marks the category target (<strong>128</strong> outdoor/food/general, <strong>116</strong> interior). Pure-black (0–5) and pure-white (250–255) clipping bars highlight in <strong>red</strong> whenever either side reaches 0.5% or more.
+          </p>
+          <p class="text-xs text-zinc-600">
+            <strong>Tonal Adjustment Estimator:</strong> Extracts luminance percentiles (<strong>p5</strong> black point, <strong>p50</strong> median, <strong>p95</strong> white point) and clipping shares to compute Shadows, Highlights, and logarithmic EV Midtone shifts toward the category target (128 outdoor/food, 116 interior). <strong>Preview Fix</strong> applies a smooth 256-entry perceptual LUT in memory and re-runs the exact pixel scoring engine on the simulated image so you can measure the real score impact without modifying the original file.
+          </p>
+        </div>
+
+        <div>
+          <h3 class="text-sm font-extrabold text-[#18181B] mb-1.5">3. The 7 Weighted Scoring Criteria (100% Total)</h3>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div class="p-2.5 rounded-lg bg-zinc-50 border border-zinc-200/80"><strong>Technical Quality (20%):</strong> Resolution, RMS contrast, and clipping control.</div>
+            <div class="p-2.5 rounded-lg bg-zinc-50 border border-zinc-200/80"><strong>Sharpness &amp; Focus (15%):</strong> Laplacian edge variance (rewards soft bokeh on food).</div>
+            <div class="p-2.5 rounded-lg bg-zinc-50 border border-zinc-200/80"><strong>Exposure &amp; Light (15%):</strong> Mean brightness proximity to target &amp; clipping.</div>
+            <div class="p-2.5 rounded-lg bg-zinc-50 border border-zinc-200/80"><strong>Composition (15%):</strong> 3 &times; 3 grid balance and framing aspect ratio.</div>
+            <div class="p-2.5 rounded-lg bg-zinc-50 border border-zinc-200/80"><strong>Place Utility (15%):</strong> Informative orientation (landscape for facades) &amp; detail.</div>
+            <div class="p-2.5 rounded-lg bg-zinc-50 border border-zinc-200/80"><strong>Colors &amp; Balance (10%):</strong> Natural saturation without harsh filter casts.</div>
+            <div class="p-2.5 rounded-lg bg-zinc-50 border border-zinc-200/80 sm:col-span-2"><strong>Subject Recognizability (10%):</strong> Center saliency combined with neural confidence.</div>
+          </div>
+        </div>
+
+        <div>
+          <h3 class="text-sm font-extrabold text-[#18181B] mb-1">4. Privacy &amp; Independence</h3>
+          <p class="text-zinc-600">
+            All pixel measurements and AI predictions execute strictly inside your device's browser memory. No photographs, EXIF metadata, or location information are ever stored or transmitted. PhotoWise AI is an independent project with no affiliation to any third-party platform.
+          </p>
+        </div>
+      </div>
+
+      <div class="px-5 py-3 bg-[#F8FAFC] border-t border-zinc-200 flex justify-end shrink-0">
+        <button id="btn-close-guide-footer" type="button" class="px-4 py-1.5 rounded-xl bg-[#18181B] hover:bg-zinc-800 text-white text-xs font-bold cursor-pointer">
+          Got it
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      // =========================================================================
+      // CONSTANTS & APPLICATION STATE
+      // =========================================================================
+      const MAX_PHOTOS = 5;
+      const CATEGORIES = [
+        'Food & Drink',
+        'Interior Space',
+        'Exterior & Architecture',
+        'General Subject'
+      ];
+
+      // Keyword taxonomies for zero-setup MobileNetV2 scene mapping
+      const FOOD_KEYWORDS = [
+        'espresso', 'coffee', 'cappuccino', 'latte', 'cup', 'mug', 'plate', 'pizza',
+        'pasta', 'spaghetti', 'carbonara', 'burger', 'cheeseburger', 'sandwich',
+        'salad', 'soup', 'cake', 'pie', 'dessert', 'pastry', 'croissant', 'bread',
+        'bagel', 'loaf', 'meat', 'steak', 'dish', 'meal', 'wine', 'beer', 'cocktail',
+        'drink', 'ice cream', 'sushi', 'taco', 'burrito', 'bowl', 'fruit', 'chocolate',
+        'bakery', 'cheese', 'meatloaf', 'guacamole', 'mushroom', 'pretzel', 'waffle',
+        'hotdog', 'trifle', 'tiramisu', 'chocolate sauce', 'consomme', 'eggnog', 'teapot'
+      ];
+
+      const INTERIOR_KEYWORDS = [
+        'restaurant', 'dining', 'cafe', 'coffeehouse', 'bar', 'pub', 'bistro',
+        'library', 'lobby', 'hall', 'hotel', 'kitchen', 'bedroom', 'living',
+        'office', 'shop', 'store', 'boutique', 'mall', 'bookshop', 'bakery',
+        'theater', 'cinema', 'museum', 'gallery', 'altar', 'aisle', 'vault',
+        'chair', 'table', 'sofa', 'couch', 'desk', 'lamp', 'chandelier', 'cabinet',
+        'refrigerator', 'oven', 'window shade', 'curtain', 'patio furniture',
+        'barbershop', 'confectionery', 'grocery', 'supermarket', 'wardrobe', 'pillow'
+      ];
+
+      const EXTERIOR_KEYWORDS = [
+        'building', 'palace', 'castle', 'church', 'basilica', 'cathedral', 'monastery',
+        'temple', 'mosque', 'stupa', 'tower', 'bell cote', 'dome', 'bridge', 'viaduct',
+        'arch', 'triumphal arch', 'column', 'facade', 'monument', 'obelisk', 'statue',
+        'fountain', 'square', 'plaza', 'street', 'alley', 'avenue', 'canal', 'gondola',
+        'park', 'garden', 'courtyard', 'patio', 'terrace', 'beacon', 'lighthouse',
+        'ruin', 'fortress', 'cliff', 'boathouse', 'pier', 'dock', 'roof', 'tile roof',
+        'bannister', 'balcony', 'amphitheater', 'colosseum', 'cinema facade', 'greenhouse'
+      ];
+
+      // Curated CORS-enabled sample photographs (with instant rich canvas fallbacks)
+      const SAMPLE_SHOTS = [
+        {
+          name: 'Basilica_Exterior_Sample.jpg',
+          url: 'https://images.unsplash.com/photo-1552832230-c0197dd311b5?auto=format&fit=crop&w=1200&q=80',
+          fallbackType: 'basilica',
+          fallbackCategory: 'Exterior & Architecture'
+        },
+        {
+          name: 'Artisan_Dish_Sample.jpg',
+          url: 'https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=1200&q=80',
+          fallbackType: 'food',
+          fallbackCategory: 'Food & Drink'
+        },
+        {
+          name: 'Dining_Interior_Sample.jpg',
+          url: 'https://images.unsplash.com/photo-1552566626-52f8b828add9?auto=format&fit=crop&w=1200&q=80',
+          fallbackType: 'interior',
+          fallbackCategory: 'Interior Space'
+        }
+      ];
+
+      let photos = [];
+      let activePhotoId = null;
+      let tonalPreviewActive = false;
+      let mobileNetModel = null;
+      let modelReady = false;
+      let modelLoading = true;
+      let photoSeq = 1;
+
+      // =========================================================================
+      // DOM REFERENCES
+      // =========================================================================
+      const aiStatusDot = document.getElementById('ai-status-dot');
+      const aiStatusText = document.getElementById('ai-status-text');
+      const btnLoadSamples = document.getElementById('btn-load-samples');
+      const btnOpenGuide = document.getElementById('btn-open-guide');
+      const btnCloseGuide = document.getElementById('btn-close-guide');
+      const btnCloseGuideFooter = document.getElementById('btn-close-guide-footer');
+      const guideModal = document.getElementById('guide-modal');
+      const guideModalBackdrop = document.getElementById('guide-modal-backdrop');
+      const toastContainer = document.getElementById('toast-container');
+
+      const dropZone = document.getElementById('drop-zone');
+      const fileInput = document.getElementById('file-input');
+      const btnBrowseFiles = document.getElementById('btn-browse-files');
+      const uploadLimitNote = document.getElementById('upload-limit-note');
+
+      const photoStripSection = document.getElementById('photo-strip-section');
+      const photoStripCount = document.getElementById('photo-strip-count');
+      const photoStripList = document.getElementById('photo-strip-list');
+      const btnClearAll = document.getElementById('btn-clear-all');
+
+      const emptyStatePanel = document.getElementById('empty-state-panel');
+      const analysisWorkspace = document.getElementById('analysis-workspace');
+
+      const leaderboardSection = document.getElementById('leaderboard-section');
+      const winnerBannerTitle = document.getElementById('winner-banner-title');
+      const winnerBannerReason = document.getElementById('winner-banner-reason');
+      const comparisonTableBody = document.getElementById('comparison-table-body');
+
+      const activePhotoRankTag = document.getElementById('active-photo-rank-tag');
+      const activePhotoDimensions = document.getElementById('active-photo-dimensions');
+      const activePhotoPreview = document.getElementById('active-photo-preview');
+      const previewFixOverlayTag = document.getElementById('preview-fix-overlay-tag');
+      const activePhotoName = document.getElementById('active-photo-name');
+      const activePhotoOrientation = document.getElementById('active-photo-orientation');
+
+      const aiCategoryBadge = document.getElementById('ai-category-badge');
+      const aiPredictionsLine = document.getElementById('ai-predictions-line');
+      const categoryOverrideGrid = document.getElementById('category-override-grid');
+
+      const complianceOriginal = document.getElementById('compliance-original');
+      const complianceNoText = document.getElementById('compliance-notext');
+      const complianceSubject = document.getElementById('compliance-subject');
+      const complianceWarningBox = document.getElementById('compliance-warning-box');
+
       const histogramModeTag = document.getElementById('histogram-mode-tag');
-      const histogramClipBreakdown = document.getElementById('histogram-clip-breakdown');
+      const histogramStats = document.getElementById('histogram-stats');
       const histogramCanvas = document.getElementById('histogram-canvas');
+      const histogramClipBreakdown = document.getElementById('histogram-clip-breakdown');
+
       const btnToggleTonalPreview = document.getElementById('btn-toggle-tonal-preview');
       const tonalScoreImpactBar = document.getElementById('tonal-score-impact-bar');
       const tonalAdjustmentsGrid = document.getElementById('tonal-adjustments-grid');
+
       const overallScoreBox = document.getElementById('overall-score-box');
       const overallScoreValue = document.getElementById('overall-score-value');
       const scoreModePill = document.getElementById('score-mode-pill');
-      const scoreDeltaPill = document.getElementById('score-delta-pill');
       const publishStatusBadge = document.getElementById('publish-status-badge');
+      const scoreDeltaPill = document.getElementById('score-delta-pill');
       const scoreSummaryLine = document.getElementById('score-summary-line');
       const metricsBreakdownSubtitle = document.getElementById('metrics-breakdown-subtitle');
       const metricsBreakdownList = document.getElementById('metrics-breakdown-list');
-// ... existing code ... -->
+      const strengthsList = document.getElementById('strengths-list');
+      const suggestionsList = document.getElementById('suggestions-list');
+
       // =========================================================================
-      // PIXEL HEURISTIC ENGINE (Rec. 709 Luminance, Laplacian, 3x3 Framing)
+      // UTILITIES (Escaping, Toast Alerts, PWA Manifest Bootstrap)
       // =========================================================================
+      function escapeHtml(str) {
+        return String(str ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
       function formatDelta(val, suffix = '') {
         if (val > 0) return `+${val}${suffix}`;
         if (val < 0) return `${val}${suffix}`;
         return `0${suffix}`;
       }
 
-      // Compute shared 256-entry perceptual tone curve LUT for preview & scoring
+      function showToast(message, type = 'info') {
+        const colors = {
+          info: 'bg-[#18181B] text-white border-zinc-700',
+          success: 'bg-emerald-700 text-white border-emerald-600',
+          warning: 'bg-amber-600 text-white border-amber-500',
+          error: 'bg-red-700 text-white border-red-600'
+        };
+        const toast = document.createElement('div');
+        toast.className = `pointer-events-auto px-3.5 py-2.5 rounded-xl border shadow-lg text-xs font-semibold transition-opacity duration-300 ${colors[type] || colors.info}`;
+        toast.textContent = message;
+        toastContainer.appendChild(toast);
+        setTimeout(() => {
+          toast.style.opacity = '0';
+          setTimeout(() => toast.remove(), 320);
+        }, 3600);
+      }
+
+      // Dynamically generate installable PWA PNG icon & manifest (zero extra files required)
+      function initPwaSupport() {
+        try {
+          const iconCanvas = document.createElement('canvas');
+          iconCanvas.width = 192;
+          iconCanvas.height = 192;
+          const ictx = iconCanvas.getContext('2d');
+          ictx.fillStyle = '#18181B';
+          ictx.fillRect(0, 0, 192, 192);
+          ictx.strokeStyle = '#F97316';
+          ictx.lineWidth = 14;
+          ictx.beginPath();
+          ictx.arc(96, 96, 48, 0, Math.PI * 2);
+          ictx.stroke();
+          ictx.fillStyle = '#F97316';
+          ictx.beginPath();
+          ictx.arc(96, 96, 18, 0, Math.PI * 2);
+          ictx.fill();
+          ictx.fillStyle = '#10B981';
+          ictx.beginPath();
+          ictx.arc(142, 50, 12, 0, Math.PI * 2);
+          ictx.fill();
+
+          const pngUrl = iconCanvas.toDataURL('image/png');
+          const appleLink = document.createElement('link');
+          appleLink.rel = 'apple-touch-icon';
+          appleLink.href = pngUrl;
+          document.head.appendChild(appleLink);
+
+          const manifest = {
+            name: 'PhotoWise AI — Photo Quality Lab',
+            short_name: 'PhotoWise AI',
+            description: 'Client-side photo quality analyzer and multi-shot comparison tool.',
+            start_url: './',
+            display: 'standalone',
+            background_color: '#F8FAFC',
+            theme_color: '#18181B',
+            icons: [
+              { src: pngUrl, sizes: '192x192', type: 'image/png' }
+            ]
+          };
+          const blob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
+          const manifestLink = document.createElement('link');
+          manifestLink.rel = 'manifest';
+          manifestLink.href = URL.createObjectURL(blob);
+          document.head.appendChild(manifestLink);
+        } catch (err) {
+          console.warn('PWA bootstrap skipped:', err);
+        }
+      }
+
+      // =========================================================================
+      // CLIENT-SIDE AI VISION (MobileNetV2 with Single Green Blinking Indicator)
+      // =========================================================================
+      function setAiStatus(state, label) {
+        aiStatusText.textContent = label;
+        aiStatusDot.className = 'w-2.5 h-2.5 rounded-full shrink-0 ';
+        if (state === 'ready') {
+          aiStatusDot.className += 'dot-blink-green';
+        } else if (state === 'loading') {
+          aiStatusDot.className += 'dot-blink-amber';
+        } else {
+          aiStatusDot.className += 'dot-solid-amber';
+        }
+      }
+
+      async function waitForMobilenetGlobal(timeoutMs = 10000) {
+        const start = Date.now();
+        while (Date.now() - start < timeoutMs) {
+          if (window.mobilenet && typeof window.mobilenet.load === 'function' && window.tf) {
+            return true;
+          }
+          await new Promise((res) => setTimeout(res, 150));
+        }
+        return false;
+      }
+
+      async function initAiVision() {
+        setAiStatus('loading', 'Loading AI Vision...');
+        try {
+          if (!navigator.onLine) {
+            throw new Error('Offline mode');
+          }
+          const available = await waitForMobilenetGlobal(10000);
+          if (!available) {
+            throw new Error('MobileNetV2 script unavailable');
+          }
+          mobileNetModel = await window.mobilenet.load({ version: 2, alpha: 0.5 });
+          modelReady = true;
+          modelLoading = false;
+          setAiStatus('ready', 'AI Vision Ready (MobileNetV2)');
+
+          // Upgrade any photos loaded while MobileNetV2 was initializing
+          let upgraded = false;
+          for (const photo of photos) {
+            if (!photo.categoryOverridden && !photo.aiClassified) {
+              await classifyPhoto(photo);
+              evaluatePhoto(photo);
+              upgraded = true;
+            }
+          }
+          if (upgraded) {
+            renderApp();
+          }
+        } catch (err) {
+          console.warn('MobileNetV2 unavailable, using Pixel Engine fallback:', err);
+          modelReady = false;
+          modelLoading = false;
+          setAiStatus('offline', 'Pixel Engine (Offline Ready)');
+        }
+      }
+
+      function mapPredictionsToCategory(predictions) {
+        if (!Array.isArray(predictions) || predictions.length === 0) {
+          return { category: 'General Subject', confidence: 55, topLabel: 'No match' };
+        }
+        let foodScore = 0;
+        let interiorScore = 0;
+        let exteriorScore = 0;
+
+        for (const p of predictions) {
+          const text = String(p.className || '').toLowerCase();
+          const prob = Number(p.probability) || 0;
+          if (FOOD_KEYWORDS.some((kw) => text.includes(kw))) foodScore += prob;
+          if (INTERIOR_KEYWORDS.some((kw) => text.includes(kw))) interiorScore += prob;
+          if (EXTERIOR_KEYWORDS.some((kw) => text.includes(kw))) exteriorScore += prob;
+        }
+
+        const topProbPct = Math.round((predictions[0].probability || 0.5) * 100);
+        const topLabel = predictions[0].className.split(',')[0];
+
+        if (foodScore >= 0.30) {
+          return { category: 'Food & Drink', confidence: Math.max(topProbPct, Math.round(foodScore * 100)), topLabel };
+        }
+        if (interiorScore >= 0.16 && interiorScore >= exteriorScore) {
+          return { category: 'Interior Space', confidence: Math.max(topProbPct, Math.round(interiorScore * 100)), topLabel };
+        }
+        if (exteriorScore >= 0.16) {
+          return { category: 'Exterior & Architecture', confidence: Math.max(topProbPct, Math.round(exteriorScore * 100)), topLabel };
+        }
+        return { category: 'General Subject', confidence: Math.max(45, topProbPct), topLabel };
+      }
+
+      async function classifyPhoto(photo) {
+        if (!modelReady || !mobileNetModel || !photo.imgEl) {
+          photo.aiClassified = false;
+          if (!photo.categoryOverridden && !photo.category) {
+            photo.category = 'General Subject';
+          }
+          photo.neuralConfidence = photo.neuralConfidence || 60;
+          photo.predictions = photo.predictions || [];
+          return;
+        }
+        try {
+          const preds = await mobileNetModel.classify(photo.imgEl, 5);
+          photo.predictions = preds;
+          const mapped = mapPredictionsToCategory(preds);
+          photo.aiClassified = true;
+          photo.neuralConfidence = Math.min(99, Math.max(35, mapped.confidence));
+          if (!photo.categoryOverridden) {
+            photo.category = mapped.category;
+          }
+        } catch (err) {
+          console.warn('Classification fallback for', photo.name, err);
+          photo.aiClassified = false;
+          if (!photo.categoryOverridden && !photo.category) {
+            photo.category = 'General Subject';
+          }
+        }
+      }
+
+      // =========================================================================
+      // PIXEL HEURISTIC ENGINE (Rec. 709, Laplacian, 3x3 Framing, LUT Tone Curve)
+      // =========================================================================
       function computeToneCurveLut(adj) {
         const sNorm = adj.shadows.slider / 100;
         const hNorm = adj.highlights.slider / 100;
@@ -113,7 +897,6 @@
         return lut;
       }
 
-      // Apply tone curve LUT in-place while blending ratio & additive shifts for natural color
       function applyToneCurveToPixels(data, lut) {
         for (let i = 0; i < data.length; i += 4) {
           const r = data[i];
@@ -153,17 +936,268 @@
         ctx.drawImage(imgEl, 0, 0, w, h);
 
         const imgData = ctx.getImageData(0, 0, w, h).data;
-        // Optionally apply the exact suggested tonal curve before measuring pixels
         if (toneAdj) {
           applyToneCurveToPixels(imgData, computeToneCurveLut(toneAdj));
         }
-        const totalPixels = w * h;
-// ... existing code ... -->
-        const imgData = ctx.getImageData(0, 0, w, h);
-        const lut = computeToneCurveLut(adj);
-        applyToneCurveToPixels(imgData.data, lut);
 
+        const totalPixels = w * h;
+        const lumArr = new Float32Array(totalPixels);
+        const histogram = new Uint32Array(256);
+
+        let lumSum = 0;
+        let lumSqSum = 0;
+        let shadowClipCount = 0;
+        let highlightClipCount = 0;
+        let shadowZoneCount = 0;
+        let midtoneZoneCount = 0;
+        let highlightZoneCount = 0;
+        let rSum = 0;
+        let gSum = 0;
+        let bSum = 0;
+        let satSum = 0;
+
+        for (let i = 0, p = 0; i < imgData.length; i += 4, p++) {
+          const r = imgData[i];
+          const g = imgData[i + 1];
+          const b = imgData[i + 2];
+          // Rec. 709 perceptual luminance
+          const y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+          const yBin = Math.min(255, Math.max(0, Math.round(y)));
+
+          lumArr[p] = y;
+          histogram[yBin]++;
+          lumSum += y;
+          lumSqSum += y * y;
+
+          if (yBin <= 5) shadowClipCount++;
+          else if (yBin >= 250) highlightClipCount++;
+
+          if (yBin <= 63) shadowZoneCount++;
+          else if (yBin <= 191) midtoneZoneCount++;
+          else highlightZoneCount++;
+
+          rSum += r;
+          gSum += g;
+          bSum += b;
+
+          const maxC = Math.max(r, g, b);
+          const minC = Math.min(r, g, b);
+          if (maxC > 0) {
+            satSum += (maxC - minC) / maxC;
+          }
+        }
+
+        const meanLum = lumSum / totalPixels;
+        const rmsContrast = Math.sqrt(Math.max(0, lumSqSum / totalPixels - meanLum * meanLum));
+        const shadowClipPct = (shadowClipCount / totalPixels) * 100;
+        const highlightClipPct = (highlightClipCount / totalPixels) * 100;
+        const clipPercent = shadowClipPct + highlightClipPct;
+        const shadowPct = (shadowZoneCount / totalPixels) * 100;
+        const midtonePct = (midtoneZoneCount / totalPixels) * 100;
+        const highlightPct = (highlightZoneCount / totalPixels) * 100;
+
+        // Percentiles p5 (black point), p50 (median), p95 (white point)
+        let cum = 0;
+        let p5 = 0;
+        let p50 = 128;
+        let p95 = 255;
+        let got5 = false;
+        let got50 = false;
+        let got95 = false;
+        for (let b = 0; b < 256; b++) {
+          cum += histogram[b];
+          const frac = cum / totalPixels;
+          if (!got5 && frac >= 0.05) { p5 = b; got5 = true; }
+          if (!got50 && frac >= 0.50) { p50 = b; got50 = true; }
+          if (!got95 && frac >= 0.95) { p95 = b; got95 = true; }
+        }
+
+        // Color balance & cast deviation
+        const meanR = rSum / totalPixels / 255;
+        const meanG = gSum / totalPixels / 255;
+        const meanB = bSum / totalPixels / 255;
+        const rgbAvg = (meanR + meanG + meanB) / 3;
+        const castDeviation = Math.max(
+          Math.abs(meanR - rgbAvg),
+          Math.abs(meanG - rgbAvg),
+          Math.abs(meanB - rgbAvg)
+        );
+        const meanSat = satSum / totalPixels;
+
+        // Discrete Laplacian sharpness + 3x3 framing & center saliency
+        let lapSum = 0;
+        let lapSqSum = 0;
+        let lapCount = 0;
+        let centerEdgeSum = 0;
+        let centerEdgeCount = 0;
+        let outerEdgeSum = 0;
+        let outerEdgeCount = 0;
+        let leftEnergy = 0;
+        let rightEnergy = 0;
+
+        const x1 = w / 3;
+        const x2 = (2 * w) / 3;
+        const y1 = h / 3;
+        const y2 = (2 * h) / 3;
+
+        for (let y = 1; y < h - 1; y++) {
+          const row = y * w;
+          for (let x = 1; x < w - 1; x++) {
+            const idx = row + x;
+            const c = lumArr[idx];
+            const lap = 4 * c - lumArr[idx - 1] - lumArr[idx + 1] - lumArr[idx - w] - lumArr[idx + w];
+            const absLap = Math.abs(lap);
+            lapSum += lap;
+            lapSqSum += lap * lap;
+            lapCount++;
+
+            if (x >= x1 && x <= x2 && y >= y1 && y <= y2) {
+              centerEdgeSum += absLap;
+              centerEdgeCount++;
+            } else {
+              outerEdgeSum += absLap;
+              outerEdgeCount++;
+            }
+
+            if (x < x1) leftEnergy += absLap + c * 0.08;
+            else if (x > x2) rightEnergy += absLap + c * 0.08;
+          }
+        }
+
+        const lapMean = lapCount > 0 ? lapSum / lapCount : 0;
+        const lapVariance = lapCount > 0 ? Math.max(0, lapSqSum / lapCount - lapMean * lapMean) : 0;
+        const centerSharp = centerEdgeCount > 0 ? centerEdgeSum / centerEdgeCount : 0;
+        const outerSharp = outerEdgeCount > 0 ? outerEdgeSum / outerEdgeCount : 0;
+        const saliencyRatio = outerSharp > 0.1 ? centerSharp / outerSharp : 1.0;
+        const lrDenom = Math.max(1, leftEnergy + rightEnergy);
+        const lrSymmetry = Math.max(0, 1 - (Math.abs(leftEnergy - rightEnergy) / lrDenom) * 1.45);
+
+        const aspectRatio = natW / natH;
+        const orientation = aspectRatio > 1.08 ? 'Landscape' : aspectRatio < 0.92 ? 'Portrait' : 'Square';
+
+        return {
+          width: natW,
+          height: natH,
+          megapixels: (natW * natH) / 1e6,
+          aspectRatio,
+          orientation,
+          meanLum,
+          rmsContrast,
+          clipPercent,
+          shadowClipPct,
+          highlightClipPct,
+          shadowPct,
+          midtonePct,
+          highlightPct,
+          p5,
+          p50,
+          p95,
+          meanSat,
+          castDeviation,
+          lapVariance,
+          centerSharp,
+          outerSharp,
+          saliencyRatio,
+          lrSymmetry,
+          histogram
+        };
+      }
+
+      // =========================================================================
+      // TONAL ADJUSTMENT ESTIMATOR (Shadows / Midtones EV / Highlights)
+      // =========================================================================
+      function computeTonalAdjustments(m, cat) {
+        const targetLum = cat === 'Interior Space' ? 116 : 128;
+        const meanDelta = Math.round(targetLum - m.meanLum);
+
+        // Shadows slider estimate (-60 to +85 within standard -100..+100 scale)
+        const shadowAnchor = cat === 'Interior Space' ? 14 : 18;
+        let shadowsRaw = 0;
+        if (m.shadowClipPct >= 0.8 || m.p5 < shadowAnchor || m.shadowPct > 36) {
+          shadowsRaw += m.shadowClipPct * 2.1;
+          shadowsRaw += Math.max(0, shadowAnchor - m.p5) * 1.65;
+          shadowsRaw += Math.max(0, m.shadowPct - 32) * 0.55;
+        } else if (m.p5 > 38 && m.shadowClipPct < 0.3) {
+          shadowsRaw -= Math.min(60, (m.p5 - 32) * 1.1);
+        }
+        const shadowsSlider = Math.max(-60, Math.min(85, Math.round(shadowsRaw)));
+
+        // Highlights slider estimate (-85 to +60 within standard -100..+100 scale)
+        let highlightsRaw = 0;
+        if (m.highlightClipPct >= 0.7 || m.p95 > 246 || m.highlightPct > 38) {
+          highlightsRaw -= m.highlightClipPct * 2.4;
+          highlightsRaw -= Math.max(0, m.p95 - 242) * 2.2;
+          highlightsRaw -= Math.max(0, m.highlightPct - 36) * 0.48;
+        } else if (m.p95 < 210 && m.highlightClipPct < 0.3) {
+          highlightsRaw += Math.min(60, (215 - m.p95) * 0.9);
+        }
+        const highlightsSlider = Math.max(-85, Math.min(60, Math.round(highlightsRaw)));
+
+        // Midtones EV shift (-1.8 to +1.8 EV) using blended mean + median reference
+        const refLum = m.meanLum * 0.65 + m.p50 * 0.35;
+        let rawEv = Math.log2(Math.max(12, targetLum) / Math.max(12, refLum));
+        rawEv *= 0.78;
+        if (rawEv > 0 && m.highlightClipPct > 3.5) rawEv *= 0.62;
+        if (rawEv < 0 && m.shadowClipPct > 3.5) rawEv *= 0.62;
+        const ev = Math.max(-1.8, Math.min(1.8, Math.round(rawEv * 10) / 10));
+
+        const hasMeaningfulAdjustment =
+          Math.abs(shadowsSlider) >= 12 ||
+          Math.abs(highlightsSlider) >= 12 ||
+          Math.abs(ev) >= 0.2;
+
+        return {
+          targetLum,
+          meanDelta,
+          hasMeaningfulAdjustment,
+          shadows: {
+            slider: shadowsSlider,
+            label: formatDelta(shadowsSlider),
+            areaPct: m.shadowPct,
+            clipPct: m.shadowClipPct,
+            p5: m.p5
+          },
+          midtones: {
+            ev,
+            label: `${ev > 0 ? '+' : ''}${ev.toFixed(1)} EV`,
+            currentMean: Math.round(m.meanLum),
+            targetMean: targetLum,
+            levelShiftLabel: `Mean ${Math.round(m.meanLum)} → ${targetLum} (${formatDelta(meanDelta)} lvl)`
+          },
+          highlights: {
+            slider: highlightsSlider,
+            label: formatDelta(highlightsSlider),
+            areaPct: m.highlightPct,
+            clipPct: m.highlightClipPct,
+            p95: m.p95
+          }
+        };
+      }
+
+      // Build cached non-destructive JPEG preview URL using the shared tone curve LUT
+      function buildTonePreviewDataUrl(photo) {
+        if (photo._tonalPreviewUrl && photo._tonalPreviewCat === photo.category) {
+          return photo._tonalPreviewUrl;
+        }
+        const imgEl = photo.imgEl;
+        const natW = imgEl.naturalWidth || imgEl.width || 800;
+        const natH = imgEl.naturalHeight || imgEl.height || 600;
+        const maxDim = 1000;
+        const scale = Math.min(1, maxDim / Math.max(natW, natH));
+        const w = Math.max(64, Math.round(natW * scale));
+        const h = Math.max(64, Math.round(natH * scale));
+
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        ctx.drawImage(imgEl, 0, 0, w, h);
+
+        const imgData = ctx.getImageData(0, 0, w, h);
+        const lut = computeToneCurveLut(photo.tonalAdjustments);
+        applyToneCurveToPixels(imgData.data, lut);
         ctx.putImageData(imgData, 0, 0);
+
         photo._tonalPreviewUrl = canvas.toDataURL('image/jpeg', 0.90);
         photo._tonalPreviewCat = photo.category;
         return photo._tonalPreviewUrl;
@@ -176,20 +1210,18 @@
         const isPreview = Boolean(options.isPreview);
         const clamp = (v) => Math.max(0, Math.min(100, Math.round(v)));
 
-        // 1. Sharpness & Focus (15%) — Laplacian variance with category-aware bokeh handling
+        // 1. Sharpness & Focus (15%)
         let sharpnessBase;
         if (cat === 'Food & Drink') {
-          // Reward crisp foreground subject even when background is softly blurred (bokeh)
           const effectiveEdge = Math.max(m.centerSharp * 1.4, Math.sqrt(Math.max(0, m.lapVariance)));
           sharpnessBase = 44 + Math.min(50, effectiveEdge * 1.35);
           if (m.saliencyRatio > 1.15) sharpnessBase += 5;
         } else {
-          // Interiors & Exteriors need overall edge sharpness across the frame
           sharpnessBase = 42 + Math.min(54, Math.sqrt(Math.max(0, m.lapVariance)) * 1.45);
         }
         const sharpness = clamp(sharpnessBase);
 
-        // 2. Exposure & Light (15%) — target luminance adapts to Interior vs Outdoor
+        // 2. Exposure & Light (15%)
         const targetLum = cat === 'Interior Space' ? 116 : 128;
         const lumDiff = Math.abs(m.meanLum - targetLum);
         let exposureBase = 96 - lumDiff * 0.62 - m.clipPercent * 1.65;
@@ -198,33 +1230,33 @@
         }
         const exposure = clamp(exposureBase);
 
-        // 3. Technical Quality (20%) — resolution, contrast & clipping control
+        // 3. Technical Quality (20%)
         const resScore = m.megapixels >= 2.0 ? 94 : m.megapixels >= 0.8 ? 84 : m.megapixels >= 0.35 ? 72 : 56;
         const contrastScore = m.rmsContrast >= 38 && m.rmsContrast <= 78 ? 93 : Math.max(52, 90 - Math.abs(m.rmsContrast - 56) * 0.85);
         const techQuality = clamp(resScore * 0.45 + contrastScore * 0.40 + (100 - Math.min(40, m.clipPercent * 2.5)) * 0.15);
 
-        // 4. Colors & Balance (10%) — natural saturation & absence of artificial color casts
+        // 4. Colors & Balance (10%)
         const satIdeal = cat === 'Food & Drink' ? 0.36 : 0.28;
         const satPenalty = Math.abs(m.meanSat - satIdeal) * 85;
         const castPenalty = Math.max(0, (m.castDeviation - 0.14) * 95);
         const colorScore = clamp(95 - satPenalty - castPenalty);
 
-        // 5. Composition (15%) — 3x3 visual weight balance & aspect ratio
+        // 5. Composition (15%)
         const ratioOk = m.aspectRatio >= 0.65 && m.aspectRatio <= 2.1 ? 92 : 64;
         const composition = clamp(ratioOk * 0.45 + (65 + m.lrSymmetry * 33) * 0.55);
 
-        // 6. Subject Recognizability (10%) — center saliency + neural confidence
+        // 6. Subject Recognizability (10%)
         const neuralBoost = (neuralConfidence || 60) * 0.28;
         const saliencyScore = Math.min(72, 42 + m.saliencyRatio * 18);
         const recognizability = clamp(saliencyScore + neuralBoost);
 
-        // 7. Place Utility (15%) — informative value for public showcases
+        // 7. Place Utility (15%)
         let utilityBase = 76;
         if (cat === 'Exterior & Architecture' && m.orientation === 'Landscape') utilityBase += 11;
         if (cat === 'Interior Space' && m.orientation === 'Landscape') utilityBase += 9;
         if (cat === 'Food & Drink' && m.saliencyRatio > 1.15) utilityBase += 10;
         if (m.megapixels >= 0.75) utilityBase += 6;
-        if (m.aspectRatio < 0.58 || m.aspectRatio > 2.3) utilityBase -= 16; // Penalize tall phone screenshots
+        if (m.aspectRatio < 0.58 || m.aspectRatio > 2.3) utilityBase -= 16;
         const placeUtility = clamp(utilityBase);
 
         // Weighted Sum (100% total)
@@ -241,10 +1273,8 @@
         const isCompliant = compliance.original && compliance.noText && compliance.clearSubject;
         const weightedScore = isCompliant ? uncappedOverall : Math.min(58, uncappedOverall);
 
-        // Compute actionable Shadows / Midtones / Highlights offsets
         const tonalAdjustments = computeTonalAdjustments(m, cat);
 
-        // Strengths & Suggestions
         const strengths = [];
         const suggestions = [];
 
@@ -288,7 +1318,7 @@
         if (placeUtility >= 82) {
           strengths.push(`Strong informative framing (${m.orientation}) ideal for documenting a ${cat.toLowerCase()}.`);
         } else if (cat === 'Exterior & Architecture' && m.orientation === 'Portrait') {
-          suggestions.push('Consider horizontal (Landscape) framing to capture the full building facade and street context.');
+          suggestions.push('Consider horizontal (Landscape) framing to capture the full building facade and surrounding context.');
         }
 
         if (!isCompliant) {
@@ -336,50 +1366,351 @@
         photo.suggestions = orig.suggestions;
 
         // Recompute real pixel metrics after applying the suggested tonal curve (cached per category)
-        if (!photo._previewMetrics || photo._previewMetricsCat !== cat) {
-          photo._previewMetrics = extractPixelMetrics(photo.imgEl, orig.tonalAdjustments);
-          photo._previewMetricsCat = cat;
-        }
-        const fixedMetrics = photo._previewMetrics;
-        const fixed = computeScoresFromMetrics(fixedMetrics, cat, photo.neuralConfidence, photo.compliance, { isPreview: true });
-
-        photo.previewEval = {
-          metrics: fixedMetrics,
-          scores: fixed.scores,
-          status: fixed.status,
-          strengths: fixed.strengths,
-          suggestions: fixed.suggestions,
-          deltaOverall: fixed.scores.overall - orig.scores.overall,
-          deltas: {
-            techQuality: fixed.scores.techQuality - orig.scores.techQuality,
-            sharpness: fixed.scores.sharpness - orig.scores.sharpness,
-            exposure: fixed.scores.exposure - orig.scores.exposure,
-            composition: fixed.scores.composition - orig.scores.composition,
-            colorScore: fixed.scores.colorScore - orig.scores.colorScore,
-            recognizability: fixed.scores.recognizability - orig.scores.recognizability,
-            placeUtility: fixed.scores.placeUtility - orig.scores.placeUtility
-          },
-          histTonal: {
-            ...fixed.tonalAdjustments,
-            targetLum: orig.tonalAdjustments.targetLum,
-            meanDelta: Math.round(orig.tonalAdjustments.targetLum - fixedMetrics.meanLum),
-            shadows: {
-              ...fixed.tonalAdjustments.shadows,
-              clipPct: fixedMetrics.shadowClipPct
-            },
-            highlights: {
-              ...fixed.tonalAdjustments.highlights,
-              clipPct: fixedMetrics.highlightClipPct
-            },
-            midtones: {
-              ...fixed.tonalAdjustments.midtones,
-              currentMean: Math.round(fixedMetrics.meanLum),
-              targetMean: orig.tonalAdjustments.targetLum
-            }
+        try {
+          if (!photo._previewMetrics || photo._previewMetricsCat !== cat) {
+            photo._previewMetrics = extractPixelMetrics(photo.imgEl, orig.tonalAdjustments);
+            photo._previewMetricsCat = cat;
           }
-        };
+          const fixedMetrics = photo._previewMetrics;
+          const fixed = computeScoresFromMetrics(fixedMetrics, cat, photo.neuralConfidence, photo.compliance, { isPreview: true });
+
+          photo.previewEval = {
+            metrics: fixedMetrics,
+            scores: fixed.scores,
+            status: fixed.status,
+            strengths: fixed.strengths,
+            suggestions: fixed.suggestions,
+            deltaOverall: fixed.scores.overall - orig.scores.overall,
+            deltas: {
+              techQuality: fixed.scores.techQuality - orig.scores.techQuality,
+              sharpness: fixed.scores.sharpness - orig.scores.sharpness,
+              exposure: fixed.scores.exposure - orig.scores.exposure,
+              composition: fixed.scores.composition - orig.scores.composition,
+              colorScore: fixed.scores.colorScore - orig.scores.colorScore,
+              recognizability: fixed.scores.recognizability - orig.scores.recognizability,
+              placeUtility: fixed.scores.placeUtility - orig.scores.placeUtility
+            },
+            histTonal: {
+              ...fixed.tonalAdjustments,
+              targetLum: orig.tonalAdjustments.targetLum,
+              meanDelta: Math.round(orig.tonalAdjustments.targetLum - fixedMetrics.meanLum),
+              shadows: {
+                ...fixed.tonalAdjustments.shadows,
+                clipPct: fixedMetrics.shadowClipPct
+              },
+              highlights: {
+                ...fixed.tonalAdjustments.highlights,
+                clipPct: fixedMetrics.highlightClipPct
+              },
+              midtones: {
+                ...fixed.tonalAdjustments.midtones,
+                currentMean: Math.round(fixedMetrics.meanLum),
+                targetMean: orig.tonalAdjustments.targetLum
+              }
+            }
+          };
+        } catch (err) {
+          console.warn('Preview simulation failed:', err);
+          photo.previewEval = null;
+        }
       }
-// ... existing code ...
+
+      // =========================================================================
+      // RANKING ENGINE & WINNER RATIONALE
+      // =========================================================================
+      function getRankedPhotos() {
+        return [...photos].sort((a, b) => {
+          if (a.isCompliant !== b.isCompliant) return a.isCompliant ? -1 : 1;
+          return b.scores.overall - a.scores.overall;
+        });
+      }
+
+      function generateWinnerRationale(ranked) {
+        if (ranked.length < 2) return '';
+        const w = ranked[0];
+        const r = ranked[1];
+        if (!w.isCompliant) {
+          return 'All loaded shots have active compliance flags (capped at 58/100). Verify checkboxes to unlock full ranking.';
+        }
+        if (!r.isCompliant) {
+          return `Selected primarily for full guideline compliance (${w.scores.overall}/100 vs. capped runner-up ${r.scores.overall}/100).`;
+        }
+        const diffs = [
+          { label: 'sharpness & focus', d: w.scores.sharpness - r.scores.sharpness },
+          { label: 'exposure & light balance', d: w.scores.exposure - r.scores.exposure },
+          { label: 'technical quality', d: w.scores.techQuality - r.scores.techQuality },
+          { label: 'composition & framing', d: w.scores.composition - r.scores.composition },
+          { label: 'place utility', d: w.scores.placeUtility - r.scores.placeUtility },
+          { label: 'color reproduction', d: w.scores.colorScore - r.scores.colorScore },
+          { label: 'subject recognizability', d: w.scores.recognizability - r.scores.recognizability }
+        ].filter((x) => x.d > 0).sort((a, b) => b.d - a.d);
+
+        if (diffs.length === 0) {
+          return `Tied with ${r.name} at ${w.scores.overall}/100; both shots offer equivalent quality.`;
+        }
+        const topReasons = diffs.slice(0, 2).map((x) => x.label).join(' and ');
+        return `Outperforms ${r.name} (${w.scores.overall} vs ${r.scores.overall}) thanks to superior ${topReasons}.`;
+      }
+
+      // =========================================================================
+      // HISTOGRAM CANVAS & TONAL ADVISOR RENDERERS
+      // =========================================================================
+      function drawHistogram(histogram, tonal) {
+        if (!histogramCanvas || !histogram) return;
+        const rect = histogramCanvas.getBoundingClientRect();
+        const cssW = Math.max(220, Math.round(rect.width || 320));
+        const cssH = Math.max(90, Math.round(rect.height || 112));
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+
+        histogramCanvas.width = Math.round(cssW * dpr);
+        histogramCanvas.height = Math.round(cssH * dpr);
+        const ctx = histogramCanvas.getContext('2d');
+        ctx.scale(dpr, dpr);
+
+        ctx.clearRect(0, 0, cssW, cssH);
+
+        // Subtle grid bands (Shadows | Midtones | Highlights)
+        ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+        ctx.lineWidth = 1;
+        [64, 128, 192].forEach((bin) => {
+          const x = (bin / 255) * cssW;
+          ctx.beginPath();
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x, cssH);
+          ctx.stroke();
+        });
+
+        let maxCount = 1;
+        for (let i = 0; i < 256; i++) {
+          if (histogram[i] > maxCount) maxCount = histogram[i];
+        }
+
+        const topPad = 14;
+        const plotH = cssH - topPad;
+        const barW = cssW / 256;
+        const highlightRedLeft = tonal && tonal.shadows && tonal.shadows.clipPct >= 0.5;
+        const highlightRedRight = tonal && tonal.highlights && tonal.highlights.clipPct >= 0.5;
+
+        for (let i = 0; i < 256; i++) {
+          const norm = Math.pow(histogram[i] / maxCount, 0.85);
+          const bh = norm * plotH;
+          if (bh <= 0.4) continue;
+          const x = i * barW;
+          const isLeftClip = i <= 5 && highlightRedLeft;
+          const isRightClip = i >= 250 && highlightRedRight;
+
+          if (isLeftClip || isRightClip) {
+            ctx.fillStyle = '#EF4444';
+          } else if (i < 64) {
+            ctx.fillStyle = 'rgba(249, 115, 22, 0.65)';
+          } else if (i < 192) {
+            ctx.fillStyle = 'rgba(249, 115, 22, 0.92)';
+          } else {
+            ctx.fillStyle = 'rgba(253, 186, 116, 0.92)';
+          }
+          ctx.fillRect(x, cssH - bh, Math.max(1, barW + 0.35), bh);
+        }
+
+        // Mean & Target vertical guide markers + directional arrow
+        if (tonal && tonal.midtones) {
+          const meanX = Math.max(1, Math.min(cssW - 1, (tonal.midtones.currentMean / 255) * cssW));
+          const targetX = Math.max(1, Math.min(cssW - 1, (tonal.targetLum / 255) * cssW));
+
+          // Target dashed emerald line
+          ctx.save();
+          ctx.setLineDash([4, 3]);
+          ctx.strokeStyle = '#10B981';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(targetX, topPad - 2);
+          ctx.lineTo(targetX, cssH);
+          ctx.stroke();
+
+          // Current Mean dashed white line
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(meanX, topPad - 2);
+          ctx.lineTo(meanX, cssH);
+          ctx.stroke();
+          ctx.restore();
+
+          // Shift arrow when gap >= 8 levels
+          if (Math.abs(tonal.targetLum - tonal.midtones.currentMean) >= 8) {
+            const dir = targetX > meanX ? 1 : -1;
+            const ay = 7;
+            ctx.strokeStyle = '#FDBA74';
+            ctx.fillStyle = '#FDBA74';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(meanX, ay);
+            ctx.lineTo(targetX, ay);
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.moveTo(targetX, ay);
+            ctx.lineTo(targetX - dir * 5, ay - 3.5);
+            ctx.lineTo(targetX - dir * 5, ay + 3.5);
+            ctx.closePath();
+            ctx.fill();
+          }
+        }
+      }
+
+      function renderTonalAdvisor(adj) {
+        if (!tonalAdjustmentsGrid || !adj) return;
+
+        const makeSliderBar = (val, maxAbs) => {
+          const pct = Math.min(50, (Math.abs(val) / maxAbs) * 50);
+          const left = val >= 0 ? 50 : 50 - pct;
+          const color = val === 0 ? 'bg-zinc-400' : val > 0 ? 'bg-emerald-500' : 'bg-[#F97316]';
+          return `
+            <div class="relative h-1.5 w-full rounded-full bg-zinc-200 overflow-hidden mt-2">
+              <div class="absolute top-0 bottom-0 w-px bg-zinc-500/70 left-1/2 z-10"></div>
+              <div class="absolute top-0 bottom-0 rounded-full ${color}" style="left:${left}%; width:${Math.max(val === 0 ? 0 : 2, pct)}%;"></div>
+            </div>
+          `;
+        };
+
+        const cards = [
+          {
+            title: 'Shadows (0)',
+            value: adj.shadows.label,
+            sub: `Area ${adj.shadows.areaPct.toFixed(0)}% • Clip ${adj.shadows.clipPct.toFixed(1)}%`,
+            bar: makeSliderBar(adj.shadows.slider, 100),
+            toneClass: Math.abs(adj.shadows.slider) >= 12 ? 'border-orange-200 bg-orange-50/40' : 'border-zinc-200 bg-[#F8FAFC]'
+          },
+          {
+            title: `Midtones (${adj.targetLum})`,
+            value: adj.midtones.label,
+            sub: adj.midtones.levelShiftLabel,
+            bar: makeSliderBar(adj.midtones.ev, 1.8),
+            toneClass: Math.abs(adj.midtones.ev) >= 0.2 ? 'border-emerald-200 bg-emerald-50/40' : 'border-zinc-200 bg-[#F8FAFC]'
+          },
+          {
+            title: 'Highlights (255)',
+            value: adj.highlights.label,
+            sub: `Area ${adj.highlights.areaPct.toFixed(0)}% • Clip ${adj.highlights.clipPct.toFixed(1)}%`,
+            bar: makeSliderBar(adj.highlights.slider, 100),
+            toneClass: Math.abs(adj.highlights.slider) >= 12 ? 'border-orange-200 bg-orange-50/40' : 'border-zinc-200 bg-[#F8FAFC]'
+          }
+        ];
+
+        tonalAdjustmentsGrid.innerHTML = cards.map((c) => `
+          <div class="p-2.5 rounded-xl border ${c.toneClass}">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-zinc-500">${escapeHtml(c.title)}</div>
+            <div class="text-base font-extrabold font-mono text-[#18181B] mt-0.5 leading-tight">${escapeHtml(c.value)}</div>
+            <div class="text-[10px] text-zinc-500 mt-0.5 leading-snug">${escapeHtml(c.sub)}</div>
+            ${c.bar}
+          </div>
+        `).join('');
+      }
+
+      function renderTonalImpactBar(photo, isPreview) {
+        if (!tonalScoreImpactBar || !photo.previewEval) return;
+        const origScore = photo.scores.overall;
+        const fixedScore = photo.previewEval.scores.overall;
+        const delta = photo.previewEval.deltaOverall;
+        tonalScoreImpactBar.classList.remove('hidden');
+
+        if (!photo.isCompliant) {
+          const rawOrig = photo.scores.uncappedOverall;
+          const rawFixed = photo.previewEval.scores.uncappedOverall;
+          const rawDelta = rawFixed - rawOrig;
+          tonalScoreImpactBar.className = 'mb-2.5 px-3 py-2 rounded-xl border border-amber-200 bg-amber-50/70 text-amber-950 text-[11px] flex flex-wrap items-center justify-between gap-2';
+          tonalScoreImpactBar.innerHTML = `
+            <span><strong>Cap 58 active</strong> &bull; Uncapped tonal effect: <strong>${rawOrig} &rarr; ${rawFixed} (${formatDelta(rawDelta)} pts)</strong></span>
+            <span class="text-[10px] font-semibold text-amber-800">${isPreview ? 'Preview On' : 'Preview Off'}</span>
+          `;
+          return;
+        }
+
+        const statusChanged = photo.previewEval.status !== photo.status;
+        const statusTag = statusChanged
+          ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-white/85 border border-current/20">${escapeHtml(photo.previewEval.status)}</span>`
+          : '';
+
+        if (delta > 0) {
+          tonalScoreImpactBar.className = 'mb-2.5 px-3 py-2 rounded-xl border border-emerald-200 bg-emerald-50/85 text-emerald-950 text-[11px] flex flex-wrap items-center justify-between gap-2';
+          tonalScoreImpactBar.innerHTML = `
+            <span>${isPreview ? 'Showing fixed score:' : 'Score with suggested fixes:'} <strong>${origScore} &rarr; ${fixedScore}</strong> <span class="font-extrabold text-emerald-700">(+${delta} pts)</span></span>
+            ${statusTag}
+          `;
+        } else if (delta < 0) {
+          tonalScoreImpactBar.className = 'mb-2.5 px-3 py-2 rounded-xl border border-amber-200 bg-amber-50/85 text-amber-950 text-[11px] flex flex-wrap items-center justify-between gap-2';
+          tonalScoreImpactBar.innerHTML = `
+            <span>${isPreview ? 'Showing fixed score:' : 'Score with suggested fixes:'} <strong>${origScore} &rarr; ${fixedScore}</strong> <span class="font-extrabold text-amber-700">(${delta} pts)</span></span>
+            ${statusTag}
+          `;
+        } else {
+          tonalScoreImpactBar.className = 'mb-2.5 px-3 py-2 rounded-xl border border-zinc-200 bg-[#F8FAFC] text-zinc-700 text-[11px] flex flex-wrap items-center justify-between gap-2';
+          tonalScoreImpactBar.innerHTML = `
+            <span>Already balanced: <strong>${origScore} &rarr; ${fixedScore} (0 pts)</strong></span>
+            <span class="text-[10px] text-zinc-500">No major gain needed</span>
+          `;
+        }
+      }
+
+      // =========================================================================
+      // MAIN UI RENDERING
+      // =========================================================================
+      function renderPhotoStrip(ranked) {
+        if (photos.length === 0) {
+          photoStripSection.classList.add('hidden');
+          uploadLimitNote.textContent = `0 / ${MAX_PHOTOS} shots loaded`;
+          return;
+        }
+        photoStripSection.classList.remove('hidden');
+        uploadLimitNote.textContent = `${photos.length} / ${MAX_PHOTOS} shots loaded`;
+        photoStripCount.textContent = photos.length === 1 ? 'Loaded Shot (1)' : `Loaded Shots (${photos.length}) — Switch to Inspect`;
+
+        photoStripList.innerHTML = '';
+        ranked.forEach((p, idx) => {
+          const isSelected = p.id === activePhotoId;
+          const rank = idx + 1;
+          const chip = document.createElement('div');
+          chip.className = `flex items-center gap-2 p-1.5 pr-2.5 rounded-xl border shrink-0 cursor-pointer transition ${
+            isSelected
+              ? 'border-[#F97316] bg-orange-50/70 shadow-sm'
+              : 'border-zinc-200 bg-white hover:border-zinc-300'
+          }`;
+          chip.innerHTML = `
+            <img src="${p.dataUrl}" alt="${escapeHtml(p.name)}" class="w-11 h-9 rounded-lg object-cover bg-zinc-900 shrink-0" />
+            <div class="min-w-0 max-w-[125px]">
+              <div class="flex items-center gap-1">
+                <span class="text-[10px] font-extrabold ${rank === 1 && photos.length >= 2 ? 'text-[#EA580C]' : 'text-zinc-500'}">#${rank}</span>
+                <span class="text-[11px] font-bold text-[#18181B] truncate">${escapeHtml(p.name)}</span>
+              </div>
+              <div class="text-[10px] text-zinc-500 font-mono">Score ${p.scores.overall}</div>
+            </div>
+            <button type="button" data-remove-id="${p.id}" class="ml-1 w-5 h-5 rounded-md hover:bg-red-100 text-zinc-400 hover:text-red-600 flex items-center justify-center text-xs font-bold transition cursor-pointer" title="Remove photo" aria-label="Remove ${escapeHtml(p.name)}">&times;</button>
+          `;
+
+          chip.addEventListener('click', (e) => {
+            const removeBtn = e.target.closest('[data-remove-id]');
+            if (removeBtn) {
+              e.stopPropagation();
+              removePhoto(Number(removeBtn.getAttribute('data-remove-id')));
+              return;
+            }
+            activePhotoId = p.id;
+            renderApp();
+          });
+
+          photoStripList.appendChild(chip);
+        });
+      }
+
+      function renderLeaderboard(ranked) {
+        if (photos.length < 2) {
+          leaderboardSection.classList.add('hidden');
+          return;
+        }
+        leaderboardSection.classList.remove('hidden');
+        const winner = ranked[0];
+        winnerBannerTitle.textContent = `${winner.name} (${winner.scores.overall}/100)`;
+        winnerBannerReason.textContent = generateWinnerRationale(ranked);
+
         comparisonTableBody.innerHTML = '';
         ranked.forEach((p, idx) => {
           const rank = idx + 1;
@@ -414,7 +1745,24 @@
               ${fixHint}
             </td>
             <td class="py-3 px-3 text-zinc-600">${p.scores.techQuality}</td>
-// ... existing code ...
+            <td class="py-3 px-3 text-zinc-600">${p.scores.sharpness}</td>
+            <td class="py-3 px-3 text-zinc-600">${p.scores.exposure}</td>
+            <td class="py-3 px-3 text-zinc-600">${p.scores.composition}</td>
+            <td class="py-3 px-3 text-zinc-600">${p.scores.placeUtility}</td>
+            <td class="py-3 px-3 text-zinc-600">${p.scores.colorScore}</td>
+            <td class="py-3 px-3 text-zinc-600">${p.scores.recognizability}</td>
+            <td class="py-3 px-4">
+              <span class="inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap ${statusColor}">${escapeHtml(p.status)}</span>
+            </td>
+          `;
+          tr.addEventListener('click', () => {
+            activePhotoId = p.id;
+            renderApp();
+          });
+          comparisonTableBody.appendChild(tr);
+        });
+      }
+
       function renderInspector(ranked) {
         const photo = photos.find((p) => p.id === activePhotoId) || ranked[0];
         if (!photo) return;
@@ -435,6 +1783,7 @@
         }`;
 
         activePhotoDimensions.textContent = `${photo.metrics.width} × ${photo.metrics.height} px (${photo.metrics.megapixels.toFixed(1)} MP)`;
+
         let previewSrc = photo.dataUrl;
         if (isPreview) {
           try {
@@ -444,16 +1793,75 @@
           }
         }
         activePhotoPreview.src = previewSrc;
-        const overlayTag = document.getElementById('preview-fix-overlay-tag');
-        if (overlayTag) {
-          overlayTag.classList.toggle('hidden', !isPreview);
+
+        if (previewFixOverlayTag) {
+          previewFixOverlayTag.classList.toggle('hidden', !isPreview);
           if (isPreview) {
-            overlayTag.textContent = `Auto-Tone Preview • Score ${photo.scores.overall} → ${activeScores.overall} (${deltaStr})`;
+            previewFixOverlayTag.textContent = `Auto-Tone Preview • Score ${photo.scores.overall} → ${activeScores.overall} (${deltaStr})`;
           }
         }
+
         activePhotoName.textContent = photo.name;
         activePhotoOrientation.textContent = photo.metrics.orientation;
-// ... existing code ...
+
+        // Category override controls & AI predictions
+        aiCategoryBadge.textContent = photo.categoryOverridden
+          ? 'Manual Override'
+          : photo.aiClassified
+            ? `AI Vision (${photo.neuralConfidence}%)`
+            : 'Pixel Fallback';
+        aiCategoryBadge.className = `px-2 py-0.5 rounded-full text-[10px] font-bold ${
+          photo.categoryOverridden
+            ? 'bg-orange-100 text-[#EA580C]'
+            : photo.aiClassified
+              ? 'bg-emerald-100 text-emerald-800'
+              : 'bg-zinc-100 text-zinc-700'
+        }`;
+
+        if (photo.predictions && photo.predictions.length > 0) {
+          const topSummary = photo.predictions
+            .slice(0, 3)
+            .map((pr) => `${pr.className.split(',')[0]} (${Math.round(pr.probability * 100)}%)`)
+            .join(', ');
+          aiPredictionsLine.textContent = `Top MobileNetV2 tags: ${topSummary}`;
+        } else {
+          aiPredictionsLine.textContent = modelReady
+            ? 'Select a category below to calibrate scoring weights and luminance targets.'
+            : 'Using local Pixel Heuristic Engine — choose a category manually if needed.';
+        }
+
+        categoryOverrideGrid.innerHTML = '';
+        CATEGORIES.forEach((cat) => {
+          const active = photo.category === cat;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `px-2.5 py-2 rounded-xl border text-[11px] font-bold text-left transition cursor-pointer ${
+            active
+              ? 'bg-[#18181B] text-white border-[#18181B]'
+              : 'bg-[#F8FAFC] text-zinc-700 border-zinc-200 hover:border-[#F97316]'
+          }`;
+          btn.textContent = cat;
+          btn.addEventListener('click', () => {
+            photo.category = cat;
+            photo.categoryOverridden = true;
+            photo._previewMetrics = null;
+            photo._tonalPreviewUrl = null;
+            evaluatePhoto(photo);
+            renderApp();
+          });
+          categoryOverrideGrid.appendChild(btn);
+        });
+
+        // Compliance Checkboxes
+        complianceOriginal.checked = Boolean(photo.compliance.original);
+        complianceNoText.checked = Boolean(photo.compliance.noText);
+        complianceSubject.checked = Boolean(photo.compliance.clearSubject);
+        if (photo.isCompliant) {
+          complianceWarningBox.classList.add('hidden');
+        } else {
+          complianceWarningBox.classList.remove('hidden');
+        }
+
         // Histogram & Tonal Adjustment Advisor
         if (histogramModeTag) {
           histogramModeTag.classList.toggle('hidden', !isPreview);
@@ -471,6 +1879,7 @@
         } catch (err) {
           console.warn('Histogram render skipped:', err);
         }
+
         try {
           renderTonalImpactBar(photo, isPreview);
           renderTonalAdvisor(photo.tonalAdjustments);
@@ -478,13 +1887,13 @@
           console.warn('Tonal advisor render skipped:', err);
         }
 
-        // Toggle button state
+        // Preview Fix toggle button
         btnToggleTonalPreview.textContent = isPreview ? 'Show Original' : 'Preview Fix';
         btnToggleTonalPreview.className = isPreview
           ? 'px-2.5 py-1.5 rounded-lg bg-[#F97316] hover:bg-[#EA580C] border border-[#F97316] text-[11px] font-bold text-white transition cursor-pointer shrink-0'
           : 'px-2.5 py-1.5 rounded-lg border border-zinc-300 bg-[#F8FAFC] hover:border-[#F97316] text-[11px] font-bold text-[#18181B] transition cursor-pointer shrink-0';
 
-        // Overall Score & Status (live switch between Original and Fixed simulation)
+        // Overall Quality Score Hero Card (live switch between Original & Fixed simulation)
         overallScoreValue.textContent = activeScores.overall;
         if (isPreview) {
           const borderClass = deltaOverall > 0 ? 'border-emerald-400' : deltaOverall < 0 ? 'border-amber-400' : 'border-[#F97316]';
@@ -539,7 +1948,7 @@
               : 'Significant exposure, focus, or guideline compliance issues detected — review tips below.';
         }
 
-        // 7 Weighted Breakdown Bars (showing delta & original reference marker in Preview Fix mode)
+        // 7 Weighted Breakdown Bars (delta + original vertical reference marker in Preview Fix mode)
         metricsBreakdownSubtitle.textContent = isPreview ? '7 Criteria • Fixed vs Original' : '7 Criteria • 100% Total Weight';
         const criteria = [
           { key: 'techQuality', label: 'Technical Quality', weight: '20%', val: activeScores.techQuality, orig: photo.scores.techQuality },
@@ -588,66 +1997,528 @@
           .join('');
       }
 
-      function renderTonalImpactBar(photo, isPreview) {
-        if (!tonalScoreImpactBar || !photo.previewEval) return;
-        const origScore = photo.scores.overall;
-        const fixedScore = photo.previewEval.scores.overall;
-        const delta = photo.previewEval.deltaOverall;
-        tonalScoreImpactBar.classList.remove('hidden');
+      function renderApp() {
+        if (photos.length === 0) {
+          emptyStatePanel.classList.remove('hidden');
+          analysisWorkspace.classList.add('hidden');
+          leaderboardSection.classList.add('hidden');
+          renderPhotoStrip([]);
+          return;
+        }
+        emptyStatePanel.classList.add('hidden');
+        analysisWorkspace.classList.remove('hidden');
+        const ranked = getRankedPhotos();
+        if (!photos.some((p) => p.id === activePhotoId)) {
+          activePhotoId = ranked[0].id;
+        }
+        renderPhotoStrip(ranked);
+        renderLeaderboard(ranked);
+        renderInspector(ranked);
+      }
 
-        if (!photo.isCompliant) {
-          const rawOrig = photo.scores.uncappedOverall;
-          const rawFixed = photo.previewEval.scores.uncappedOverall;
-          const rawDelta = rawFixed - rawOrig;
-          tonalScoreImpactBar.className = 'mb-2.5 px-3 py-2 rounded-xl border border-amber-200 bg-amber-50/70 text-amber-950 text-[11px] flex flex-wrap items-center justify-between gap-2';
-          tonalScoreImpactBar.innerHTML = `
-            <span><strong>Cap 58 active</strong> &bull; Uncapped tonal effect: <strong>${rawOrig} &rarr; ${rawFixed} (${formatDelta(rawDelta)} pts)</strong></span>
-            <span class="text-[10px] font-semibold text-amber-800">${isPreview ? 'Preview On' : 'Preview Off'}</span>
-          `;
+      // =========================================================================
+      // PHOTO LOADING, PROCEDURAL SAMPLE FALLBACKS & REMOVAL
+      // =========================================================================
+      function loadImageFromSrc(src, useCors = false, timeoutMs = 5500) {
+        return new Promise((resolve, reject) => {
+          const img = new Image();
+          if (useCors) img.crossOrigin = 'anonymous';
+          let settled = false;
+          const timer = setTimeout(() => {
+            if (!settled) {
+              settled = true;
+              reject(new Error('Image load timeout'));
+            }
+          }, timeoutMs);
+          img.onload = () => {
+            if (!settled) {
+              settled = true;
+              clearTimeout(timer);
+              resolve(img);
+            }
+          };
+          img.onerror = () => {
+            if (!settled) {
+              settled = true;
+              clearTimeout(timer);
+              reject(new Error('Image failed to load'));
+            }
+          };
+          img.src = src;
+        });
+      }
+
+      // High-detail procedural canvas fallback if offline or CORS blocks external sample URLs
+      function generateFallbackSampleDataUrl(type) {
+        const w = 1200;
+        const h = 900;
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+
+        if (type === 'basilica') {
+          // Moody architectural landmark facade with deep shadows (great Preview Fix demo!)
+          const sky = ctx.createLinearGradient(0, 0, 0, 560);
+          sky.addColorStop(0, '#0f172a');
+          sky.addColorStop(0.55, '#334155');
+          sky.addColorStop(1, '#78716c');
+          ctx.fillStyle = sky;
+          ctx.fillRect(0, 0, w, h);
+
+          // Piazza ground in shadow
+          ctx.fillStyle = '#09090b';
+          ctx.fillRect(0, 620, w, 280);
+          for (let i = 0; i < 60; i++) {
+            ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.4)';
+            ctx.fillRect(0, 620 + i * 5, w, 2);
+          }
+
+          // Classical dome
+          ctx.fillStyle = '#3f3f46';
+          ctx.beginPath();
+          ctx.arc(600, 310, 175, Math.PI, 0);
+          ctx.fill();
+          ctx.strokeStyle = '#71717a';
+          ctx.lineWidth = 4;
+          for (let dx = -120; dx <= 120; dx += 40) {
+            ctx.beginPath();
+            ctx.moveTo(600 + dx, 310);
+            ctx.quadraticCurveTo(600 + dx * 0.45, 190, 600, 138);
+            ctx.stroke();
+          }
+
+          // Lantern spire
+          ctx.fillStyle = '#52525b';
+          ctx.fillRect(584, 98, 32, 42);
+
+          // Main shaded facade body
+          const facade = ctx.createLinearGradient(220, 310, 980, 630);
+          facade.addColorStop(0, '#18181b');
+          facade.addColorStop(0.45, '#52525b');
+          facade.addColorStop(1, '#27272a');
+          ctx.fillStyle = facade;
+          ctx.fillRect(220, 310, 760, 320);
+
+          // Cornice highlight
+          ctx.fillStyle = '#a1a1aa';
+          ctx.fillRect(205, 304, 790, 18);
+
+          // Colonnade & shadowed arches
+          for (let i = 0; i < 9; i++) {
+            const x = 250 + i * 82;
+            ctx.fillStyle = '#0a0a0c';
+            ctx.beginPath();
+            ctx.roundRect(x, 420, 46, 200, [24, 24, 0, 0]);
+            ctx.fill();
+            ctx.fillStyle = '#71717a';
+            ctx.fillRect(x - 16, 336, 12, 286);
+          }
+          // Subtle sunlit pediment highlight
+          ctx.fillStyle = '#cbd5e1';
+          ctx.beginPath();
+          ctx.moveTo(420, 390);
+          ctx.lineTo(600, 320);
+          ctx.lineTo(780, 390);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = '#18181b';
+          ctx.beginPath();
+          ctx.moveTo(445, 384);
+          ctx.lineTo(600, 330);
+          ctx.lineTo(755, 384);
+          ctx.closePath();
+          ctx.fill();
+        } else if (type === 'food') {
+          // Warm café tabletop with crisp central dish & soft bokeh background
+          const bg = ctx.createRadialGradient(600, 420, 120, 600, 450, 780);
+          bg.addColorStop(0, '#92400e');
+          bg.addColorStop(0.55, '#57534e');
+          bg.addColorStop(1, '#292524');
+          ctx.fillStyle = bg;
+          ctx.fillRect(0, 0, w, h);
+
+          // Wooden table streaks
+          for (let y = 500; y < h; y += 16) {
+            ctx.fillStyle = y % 32 === 0 ? 'rgba(255,237,213,0.06)' : 'rgba(0,0,0,0.12)';
+            ctx.fillRect(0, y, w, 10);
+          }
+
+          // Soft bokeh highlights
+          const bokehs = [
+            [180, 180, 75, 'rgba(251,191,36,0.22)'],
+            [1020, 160, 90, 'rgba(253,186,116,0.18)'],
+            [860, 260, 55, 'rgba(255,255,255,0.12)'],
+            [310, 270, 50, 'rgba(251,146,60,0.18)']
+          ];
+          bokehs.forEach(([bx, by, br, col]) => {
+            ctx.fillStyle = col;
+            ctx.beginPath();
+            ctx.arc(bx, by, br, 0, Math.PI * 2);
+            ctx.fill();
+          });
+
+          // Ceramic plate (crisp focal center)
+          ctx.fillStyle = 'rgba(0,0,0,0.38)';
+          ctx.beginPath();
+          ctx.ellipse(615, 515, 290, 195, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#f8fafc';
+          ctx.beginPath();
+          ctx.ellipse(600, 495, 275, 185, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#cbd5e1';
+          ctx.lineWidth = 8;
+          ctx.beginPath();
+          ctx.ellipse(600, 495, 210, 138, 0, 0, Math.PI * 2);
+          ctx.stroke();
+
+          // Artisan dish textures (seared medallion, sauce, fresh herbs)
+          ctx.fillStyle = '#9a3412';
+          ctx.beginPath();
+          ctx.ellipse(590, 485, 135, 86, -0.1, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#fdba74';
+          ctx.lineWidth = 6;
+          for (let i = -3; i <= 3; i++) {
+            ctx.beginPath();
+            ctx.moveTo(490 + i * 28, 435);
+            ctx.lineTo(540 + i * 28, 535);
+            ctx.stroke();
+          }
+          // Fresh basil leaves
+          ctx.fillStyle = '#15803d';
+          for (let i = 0; i < 6; i++) {
+            ctx.beginPath();
+            ctx.ellipse(510 + i * 32, 438 + (i % 2) * 18, 22, 11, i * 0.6, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        } else {
+          // Cozy balanced dining room interior
+          const wall = ctx.createLinearGradient(0, 0, 0, 620);
+          wall.addColorStop(0, '#57534e');
+          wall.addColorStop(1, '#292524');
+          ctx.fillStyle = wall;
+          ctx.fillRect(0, 0, w, 620);
+
+          // Floor
+          ctx.fillStyle = '#44403c';
+          ctx.fillRect(0, 620, w, 280);
+          ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+          ctx.lineWidth = 2;
+          for (let x = -100; x <= 1300; x += 120) {
+            ctx.beginPath();
+            ctx.moveTo(600, 620);
+            ctx.lineTo(x, 900);
+            ctx.stroke();
+          }
+
+          // Bright daylight windows
+          [110, 420, 730].forEach((wx) => {
+            const win = ctx.createLinearGradient(wx, 120, wx, 450);
+            win.addColorStop(0, '#f8fafc');
+            win.addColorStop(1, '#bae6fd');
+            ctx.fillStyle = win;
+            ctx.fillRect(wx, 120, 220, 320);
+            ctx.strokeStyle = '#1c1917';
+            ctx.lineWidth = 10;
+            ctx.strokeRect(wx, 120, 220, 320);
+            ctx.beginPath();
+            ctx.moveTo(wx + 110, 120);
+            ctx.lineTo(wx + 110, 440);
+            ctx.moveTo(wx, 280);
+            ctx.lineTo(wx + 220, 280);
+            ctx.stroke();
+          });
+
+          // Pendant warm lamps
+          [300, 600, 900].forEach((lx) => {
+            ctx.strokeStyle = '#18181b';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(lx, 0);
+            ctx.lineTo(lx, 170);
+            ctx.stroke();
+            const glow = ctx.createRadialGradient(lx, 185, 8, lx, 185, 95);
+            glow.addColorStop(0, 'rgba(254,243,199,0.95)');
+            glow.addColorStop(1, 'rgba(251,146,60,0)');
+            ctx.fillStyle = glow;
+            ctx.beginPath();
+            ctx.arc(lx, 185, 95, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#fef3c7';
+            ctx.beginPath();
+            ctx.arc(lx, 180, 24, Math.PI, 0);
+            ctx.fill();
+          });
+
+          // Dining tables & chairs
+          [220, 600, 980].forEach((tx) => {
+            ctx.fillStyle = '#78350f';
+            ctx.fillRect(tx - 110, 560, 220, 22);
+            ctx.fillStyle = '#27272a';
+            ctx.fillRect(tx - 8, 582, 16, 125);
+            ctx.fillStyle = '#a8a29e';
+            ctx.fillRect(tx - 140, 520, 26, 175);
+            ctx.fillRect(tx + 114, 520, 26, 175);
+          });
+        }
+
+        return canvas.toDataURL('image/jpeg', 0.90);
+      }
+
+      async function addPhotoObject(name, dataUrl, imgEl, defaultCategory = 'General Subject', skipAi = false) {
+        const metrics = extractPixelMetrics(imgEl);
+        const photo = {
+          id: photoSeq++,
+          name,
+          dataUrl,
+          imgEl,
+          metrics,
+          category: defaultCategory,
+          categoryOverridden: false,
+          aiClassified: false,
+          neuralConfidence: 60,
+          predictions: [],
+          compliance: {
+            original: true,
+            noText: true,
+            clearSubject: true
+          },
+          scores: null,
+          tonalAdjustments: null,
+          isCompliant: true,
+          status: 'Good — Minor Tweaks',
+          strengths: [],
+          suggestions: [],
+          previewEval: null,
+          _previewMetrics: null,
+          _previewMetricsCat: null,
+          _tonalPreviewUrl: null,
+          _tonalPreviewCat: null
+        };
+
+        if (!skipAi && modelReady) {
+          await classifyPhoto(photo);
+        }
+        evaluatePhoto(photo);
+        photos.push(photo);
+        return photo;
+      }
+
+      async function handleFiles(fileList) {
+        const files = Array.from(fileList || []).filter((f) =>
+          ['image/jpeg', 'image/png', 'image/webp'].includes(f.type) || /\.(jpe?g|png|webp)$/i.test(f.name)
+        );
+
+        if (files.length === 0) {
+          showToast('Please select JPG, PNG, or WEBP image files.', 'warning');
           return;
         }
 
-        const statusChanged = photo.previewEval.status !== photo.status;
-        const statusTag = statusChanged
-          ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-white/80 border border-current/15">${escapeHtml(photo.previewEval.status)}</span>`
-          : '';
+        const remaining = MAX_PHOTOS - photos.length;
+        if (remaining <= 0) {
+          showToast(`Maximum of ${MAX_PHOTOS} shots reached. Remove a photo or Clear All to add more.`, 'warning');
+          return;
+        }
 
-        if (delta > 0) {
-          tonalScoreImpactBar.className = 'mb-2.5 px-3 py-2 rounded-xl border border-emerald-200 bg-emerald-50/80 text-emerald-950 text-[11px] flex flex-wrap items-center justify-between gap-2';
-          tonalScoreImpactBar.innerHTML = `
-            <span>${isPreview ? 'Showing fixed score:' : 'Score with suggested fixes:'} <strong>${origScore} &rarr; ${fixedScore}</strong> <span class="font-extrabold text-emerald-700">(+${delta} pts)</span></span>
-            ${statusTag}
-          `;
-        } else if (delta < 0) {
-          tonalScoreImpactBar.className = 'mb-2.5 px-3 py-2 rounded-xl border border-amber-200 bg-amber-50/80 text-amber-950 text-[11px] flex flex-wrap items-center justify-between gap-2';
-          tonalScoreImpactBar.innerHTML = `
-            <span>${isPreview ? 'Showing fixed score:' : 'Score with suggested fixes:'} <strong>${origScore} &rarr; ${fixedScore}</strong> <span class="font-extrabold text-amber-700">(${delta} pts)</span></span>
-            ${statusTag}
-          `;
-        } else {
-          tonalScoreImpactBar.className = 'mb-2.5 px-3 py-2 rounded-xl border border-zinc-200 bg-[#F8FAFC] text-zinc-700 text-[11px] flex flex-wrap items-center justify-between gap-2';
-          tonalScoreImpactBar.innerHTML = `
-            <span>Already balanced: <strong>${origScore} &rarr; ${fixedScore} (0 pts)</strong></span>
-            <span class="text-[10px] text-zinc-500">No major gain needed</span>
-          `;
+        const slice = files.slice(0, remaining);
+        if (files.length > remaining) {
+          showToast(`Only ${remaining} more shot(s) added (max ${MAX_PHOTOS} at once).`, 'info');
+        }
+
+        let addedCount = 0;
+        for (const file of slice) {
+          try {
+            const dataUrl = await new Promise((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onload = () => resolve(reader.result);
+              reader.onerror = () => reject(new Error('File read error'));
+              reader.readAsDataURL(file);
+            });
+            const imgEl = await loadImageFromSrc(dataUrl, false, 8000);
+            const photo = await addPhotoObject(file.name, dataUrl, imgEl, 'General Subject', false);
+            activePhotoId = photo.id;
+            addedCount++;
+          } catch (err) {
+            console.error('Could not load image:', file.name, err);
+            showToast(`Could not read ${file.name}.`, 'error');
+          }
+        }
+
+        if (addedCount > 0) {
+          tonalPreviewActive = false;
+          renderApp();
+          showToast(`Analyzed ${addedCount} photo${addedCount > 1 ? 's' : ''} locally.`, 'success');
         }
       }
-// ... existing code ...
-      btnToggleTonalPreview.addEventListener('click', () => {
+
+      async function loadSampleShots() {
+        btnLoadSamples.disabled = true;
+        const originalText = btnLoadSamples.querySelector('span').textContent;
+        btnLoadSamples.querySelector('span').textContent = 'Loading Samples...';
+
+        photos = [];
+        activePhotoId = null;
+        tonalPreviewActive = false;
+
+        let usedFallback = false;
+        for (const sample of SAMPLE_SHOTS) {
+          try {
+            const imgEl = await loadImageFromSrc(sample.url, true, 5000);
+            // Verify CORS canvas read access before keeping external URL
+            const testMetrics = extractPixelMetrics(imgEl);
+            if (!testMetrics) throw new Error('Canvas tainted');
+
+            // Copy to clean local data URL so Preview Fix canvas always works reliably
+            const copyCanvas = document.createElement('canvas');
+            const scale = Math.min(1, 1200 / Math.max(imgEl.naturalWidth, imgEl.naturalHeight));
+            copyCanvas.width = Math.max(64, Math.round(imgEl.naturalWidth * scale));
+            copyCanvas.height = Math.max(64, Math.round(imgEl.naturalHeight * scale));
+            copyCanvas.getContext('2d').drawImage(imgEl, 0, 0, copyCanvas.width, copyCanvas.height);
+            const safeUrl = copyCanvas.toDataURL('image/jpeg', 0.90);
+            const safeImg = await loadImageFromSrc(safeUrl, false, 5000);
+
+            await addPhotoObject(sample.name, safeUrl, safeImg, sample.fallbackCategory, false);
+          } catch (err) {
+            console.warn('Sample fallback used for', sample.name, err);
+            usedFallback = true;
+            const fallbackUrl = generateFallbackSampleDataUrl(sample.fallbackType);
+            const fallbackImg = await loadImageFromSrc(fallbackUrl, false, 5000);
+            await addPhotoObject(sample.name, fallbackUrl, fallbackImg, sample.fallbackCategory, true);
+          }
+        }
+
+        const ranked = getRankedPhotos();
+        if (ranked.length > 0) {
+          // Select Basilica by default if present, or #1 winner otherwise
+          const basilica = ranked.find((p) => p.name.toLowerCase().includes('basilica'));
+          activePhotoId = basilica ? basilica.id : ranked[0].id;
+        }
+        renderApp();
+
+        btnLoadSamples.disabled = false;
+        btnLoadSamples.querySelector('span').textContent = originalText;
+
+        showToast(
+          usedFallback
+            ? 'Loaded 3 built-in offline sample shots for testing.'
+            : 'Loaded 3 sample photographs. Try clicking "Preview Fix" on Basilica!',
+          'success'
+        );
+      }
+
+      function removePhoto(id) {
+        photos = photos.filter((p) => p.id !== id);
+        if (activePhotoId === id) {
+          const ranked = getRankedPhotos();
+          activePhotoId = ranked.length > 0 ? ranked[0].id : null;
+        }
+        if (photos.length === 0) tonalPreviewActive = false;
+        renderApp();
+      }
+
+      function triggerScorePop() {
+        overallScoreBox.classList.remove('score-pop');
+        void overallScoreBox.offsetWidth;
+        overallScoreBox.classList.add('score-pop');
+      }
+
+      function toggleTonalPreview() {
         const photo = photos.find((p) => p.id === activePhotoId);
         if (!photo) return;
         tonalPreviewActive = !tonalPreviewActive;
         renderInspector(getRankedPhotos());
+        triggerScorePop();
+      }
+
+      // =========================================================================
+      // EVENT LISTENERS
+      // =========================================================================
+      btnBrowseFiles.addEventListener('click', (e) => {
+        e.stopPropagation();
+        fileInput.click();
       });
 
-      scoreDeltaPill.addEventListener('click', () => {
-        const photo = photos.find((p) => p.id === activePhotoId);
-        if (!photo) return;
-        tonalPreviewActive = !tonalPreviewActive;
-        renderInspector(getRankedPhotos());
+      dropZone.addEventListener('click', () => {
+        fileInput.click();
       });
-// ... existing code ...
-      // Redraw luminance histogram cleanly on viewport resize / mobile rotation
+
+      fileInput.addEventListener('change', (e) => {
+        handleFiles(e.target.files);
+        fileInput.value = '';
+      });
+
+      ['dragenter', 'dragover'].forEach((evt) => {
+        dropZone.addEventListener(evt, (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          dropZone.classList.add('border-[#F97316]', 'bg-orange-50/40');
+        });
+      });
+
+      ['dragleave', 'drop'].forEach((evt) => {
+        dropZone.addEventListener(evt, (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          dropZone.classList.remove('border-[#F97316]', 'bg-orange-50/40');
+        });
+      });
+
+      dropZone.addEventListener('drop', (e) => {
+        if (e.dataTransfer && e.dataTransfer.files) {
+          handleFiles(e.dataTransfer.files);
+        }
+      });
+
+      btnLoadSamples.addEventListener('click', loadSampleShots);
+
+      btnClearAll.addEventListener('click', () => {
+        photos = [];
+        activePhotoId = null;
+        tonalPreviewActive = false;
+        renderApp();
+        showToast('All photos cleared.', 'info');
+      });
+
+      btnToggleTonalPreview.addEventListener('click', toggleTonalPreview);
+      scoreDeltaPill.addEventListener('click', toggleTonalPreview);
+
+      // Compliance checkboxes live recalculation (updates both Original & Preview Fix scores)
+      [
+        [complianceOriginal, 'original'],
+        [complianceNoText, 'noText'],
+        [complianceSubject, 'clearSubject']
+      ].forEach(([el, key]) => {
+        el.addEventListener('change', () => {
+          const photo = photos.find((p) => p.id === activePhotoId);
+          if (!photo) return;
+          photo.compliance[key] = el.checked;
+          evaluatePhoto(photo);
+          renderApp();
+        });
+      });
+
+      // Guide Modal controls
+      function openGuide() {
+        guideModal.classList.remove('hidden');
+        document.body.classList.add('overflow-hidden');
+      }
+      function closeGuide() {
+        guideModal.classList.add('hidden');
+        document.body.classList.remove('overflow-hidden');
+      }
+      btnOpenGuide.addEventListener('click', openGuide);
+      btnCloseGuide.addEventListener('click', closeGuide);
+      btnCloseGuideFooter.addEventListener('click', closeGuide);
+      guideModalBackdrop.addEventListener('click', closeGuide);
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && !guideModal.classList.contains('hidden')) {
+          closeGuide();
+        }
+      });
+
+      // Redraw histogram cleanly on resize / mobile rotation
       let resizeTimer = null;
       window.addEventListener('resize', () => {
         clearTimeout(resizeTimer);
@@ -662,6 +2533,23 @@
           }
         }, 120);
       });
+
+      // Update status badge cleanly on network online/offline transitions
+      window.addEventListener('offline', () => {
+        if (!modelReady) {
+          setAiStatus('offline', 'Pixel Engine (Offline Ready)');
+        }
+      });
+      window.addEventListener('online', () => {
+        if (!modelReady && !modelLoading) {
+          modelLoading = true;
+          initAiVision();
+        }
+      });
+
+      // Boot
+      initPwaSupport();
+      initAiVision();
     })();
   </script>
 </body>

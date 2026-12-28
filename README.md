@@ -18,7 +18,7 @@ All analysis runs **100% locally inside your browser** (desktop or mobile). Your
 
 * **Single-Photo Deep Report:** Displays a live luminance histogram (with clipping breakdown and target markers), 7 weighted criteria, detected strengths, and actionable improvement tips.
 
-* **Tonal Adjustment Advisor & Live `Preview Fix` Re-Scoring:** Estimates concrete **Shadows**, **Midtones (EV & level shift)**, and **Highlights** slider offsets, re-runs the exact pixel scoring engine on the simulated image, and displays the real **Original vs. Fixed** Quality Score, histogram, and 7-bar breakdown without modifying your original file or score.
+* **Tonal Adjustment Advisor, Live `Preview Fix` Re-Scoring & Clean Export:** Estimates concrete **Shadows**, **Midtones (EV & level shift)**, and **Highlights** slider offsets, re-runs the exact pixel scoring engine on the simulated image, displays the real **Original vs. Fixed** Quality Score, histogram, and 7-bar breakdown, and lets you download the adjusted shot locally (**`Download Fixed`**) while **preserving original EXIF & GPS metadata** (with Orientation normalized to upright).
 
 * **Multi-Photo Comparison (2–5 shots):** Ranks similar shots side by side, crowns a **#1 Recommended Pick**, explains why it outperformed the runner-up, and shows a projected post-fix score hint (`→ Y (+diff)`) under the **Overall** column for compliant shots.
 
@@ -34,7 +34,7 @@ All analysis runs **100% locally inside your browser** (desktop or mobile). Your
 
 2. **Single-Photo Mode vs. Multi-Photo Comparison**
 
-   * **With 1 photo (*Single-Photo Deep Report*):** you receive a full breakdown featuring the luminance histogram, suggested **Shadows / Midtones / Highlights** adjustments, all 7 weighted scores, and actionable tips. Click **Preview Fix** to simulate the tonal curve and see the real recalculated Quality Score and before/after point difference.
+   * **With 1 photo (*Single-Photo Deep Report*):** you receive a full breakdown featuring the luminance histogram, suggested **Shadows / Midtones / Highlights** adjustments, all 7 weighted scores, and actionable tips. Click **Preview Fix** to simulate the tonal curve and see the real recalculated Quality Score and before/after point difference, or **Download Fixed** to save a local copy (preserving original EXIF & GPS metadata from JPEG, WebP, or PNG uploads).
 
    * **With 2–5 photos (*Multi-Photo Comparison*):** the **Ranked Photo Quality Leaderboard** automatically appears at the top, comparing all shots side by side and selecting the **#1 Recommended Pick**. Original scores determine the ranking order, while compliant shots with a tonal gain also display a projected score hint (for example, `→ 80 (+9)`) beneath their **Overall** score.
 
@@ -89,6 +89,8 @@ All analysis runs **100% locally inside your browser** (desktop or mobile). Your
   * Redraws the **luminance histogram** from the adjusted pixel data.
 
   * Updates all **7 weighted bars** (`7 Criteria • Fixed vs Original`) with exact before/after point differences (for example, `(+28 vs 54)`) and vertical dark reference ticks marking the original score on each bar.
+
+* **`Download Fixed` (EXIF & GPS Preserved):** Applies the exact same 256-entry tonal LUT locally (up to a safe ~16 MP cap), exports a `-photowise-fixed` copy (`.png` for PNG sources, `.jpg` at 94% quality for JPEG/WebP), and re-injects original **EXIF, GPS coordinates, and XMP metadata** in memory (normalizing the Orientation tag to upright so portrait photos keep their correct display angle). The preview metadata line also displays an **`EXIF + GPS`** or **`EXIF`** badge whenever metadata is detected in the source file.
 
 * **Laplacian Edge Sharpness:** Mathematical measure of edge crispness; higher variance indicates sharper focus and cleaner fine detail.
 
@@ -158,6 +160,8 @@ To turn the histogram into actionable editing numbers, the analyzer also extract
 
 * **Dynamic Tips:** Whenever a meaningful offset is recommended (Shadows or Highlights of at least ±12, or Midtones of at least ±0.2 EV), the exact numbers also appear inside **Issues & Improvement Tips**—and update to reflect any minor residual tweaks during **Preview Fix**.
 
+* **Client-Side Metadata Preservation:** HTML5 `<canvas>` discards metadata during encoding, so **Download Fixed** parses the original **JPEG** (`APP1` Exif/XMP), **WebP** (`EXIF` chunk), or **PNG** (`eXIf` chunk) binary headers directly in RAM, resets the Orientation tag (`0x0112` / `tiff:Orientation`) to `1` to match the upright canvas pixels, and re-injects the segments (including camera info, capture date, and GPS coordinates) into the exported file.
+
 ### Stage 3: Ranking Multiple Photos
 
 When **2 to 5 shots** are uploaded, the ranking engine applies three rules:
@@ -177,7 +181,7 @@ When **2 to 5 shots** are uploaded, the ranking engine applies three rules:
 | **Firsthand Original Captures Only** | **Compliance Check #1** flags screenshots, stock images, or collages and caps their score at 58/100. |
 | **No Superimposed Text, Borders, or Watermarks** | **Compliance Check #2** enforces clean, unedited framing without distracting overlays. |
 | **Relevant to a Specific Place or Subject (Not Selfies)** | **AI Vision Engine + Center Saliency + Check #3** verifies a clear exterior, interior, or dish subject. |
-| **Privacy & Public Attribution Awareness** | **100% Local Browser Execution** inspects pixels locally in RAM without storing or transmitting images or metadata. |
+| **Privacy & Metadata Continuity** | **100% Local Browser Execution** keeps photos and GPS data strictly on your device—never transmitted to any server—while **`Download Fixed`** keeps your original EXIF & GPS tags intact locally when you want them for geolocation-aware publishing. |
 
 ## 5. Independence, Trademarks & Free-Use Disclaimer
 

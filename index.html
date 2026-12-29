@@ -1091,17 +1091,18 @@
 
         const levelDelta = Math.round(targetMean - metrics.meanLum);
 
-        // Shadows offset (-60 to +85 within a standard -100 to +100 editor scale)
+        // Shadows offset (-40 to +85 within a standard -100 to +100 editor scale)
+        // Guard negative shadows conservatively so dark grays are not crushed into clipping
         let shadows = 0;
         if (metrics.blacksClipPct >= 0.8 || metrics.p5 < blackAnchor - 6 || metrics.shadowAreaPct > 42) {
           const clipTerm = Math.min(48, metrics.blacksClipPct * 2.5);
           const p5Term = Math.max(0, blackAnchor - metrics.p5) * 1.4;
           const areaTerm = Math.max(0, metrics.shadowAreaPct - 30) * 0.65;
           shadows = clipTerm + p5Term + areaTerm;
-        } else if (metrics.p5 > blackAnchor + 20 && metrics.blacksClipPct < 0.2 && metrics.shadowAreaPct < 14) {
-          shadows = -Math.min(60, (metrics.p5 - blackAnchor - 12) * 1.15);
+        } else if (metrics.p5 > blackAnchor + 28 && metrics.blacksClipPct < 0.1 && metrics.shadowAreaPct < 10) {
+          shadows = -Math.min(40, (metrics.p5 - blackAnchor - 20) * 0.95);
         }
-        shadows = Math.round(clamp(shadows, -60, 85));
+        shadows = Math.round(clamp(shadows, -40, 85));
 
         // Highlights offset (-85 to +60 within a standard -100 to +100 editor scale)
         let highlights = 0;
@@ -1119,6 +1120,11 @@
         const refLum = 0.65 * metrics.meanLum + 0.35 * metrics.p50;
         let rawEV = Math.log2(targetMean / Math.max(12, refLum));
 
+        // Attenuate EV shift when already near target with healthy contrast
+        if (Math.abs(metrics.meanLum - targetMean) <= 28 && metrics.rmsContrast >= 44 && metrics.rmsContrast <= 72) {
+          rawEV *= 0.65;
+        }
+
         // Attenuate EV shift to protect clipping on the opposite end
         if (rawEV > 0 && metrics.whitesClipPct > 3.5) {
           rawEV *= clamp(1 - (metrics.whitesClipPct - 3.5) / 14, 0.25, 1);
@@ -1126,17 +1132,17 @@
           rawEV *= clamp(1 - (metrics.blacksClipPct - 3.5) / 14, 0.25, 1);
         }
 
-        // Slightly dampen midtone boost if shadows are already getting a large lift
-        if (rawEV > 0 && shadows > 25) {
-          rawEV *= 0.72;
-        } else if (rawEV < 0 && highlights < -25) {
-          rawEV *= 0.72;
+        // Dampen midtone shift when shadows/highlights already carry a large adjustment
+        if (rawEV > 0 && shadows > 20) {
+          rawEV *= 0.60;
+        } else if (rawEV < 0 && highlights < -20) {
+          rawEV *= 0.60;
         }
 
         const midtonesEV = Math.round(clamp(rawEV, -1.8, 1.8) * 10) / 10;
 
         const hasMeaningfulAdjustment =
-          Math.abs(shadows) >= 12 || Math.abs(highlights) >= 12 || Math.abs(midtonesEV) >= 0.2;
+          Math.abs(shadows) >= 8 || Math.abs(highlights) >= 8 || Math.abs(midtonesEV) >= 0.1;
 
         return {
           targetMean,
@@ -1154,16 +1160,18 @@
           p50: metrics.p50,
           p95: metrics.p95,
           hist: metrics.hist,
-          hasMeaningfulAdjustment
+          hasMeaningfulAdjustment,
+          noAdjustmentNeeded: !hasMeaningfulAdjustment,
+          rawRejected: false
         };
       }
 
       // Smooth monotonic 256-entry perceptual LUT shared by preview, re-scoring & download
       function computeToneCurveLut(adj) {
         const lut = new Uint8ClampedArray(256);
-        const sNorm = (Number(adj.shadows) || 0) / 100;
-        const hNorm = (Number(adj.highlights) || 0) / 100;
-        const ev = Number(adj.midtonesEV) || 0;
+        const sNorm = (Number(adj && adj.shadows) || 0) / 100;
+        const hNorm = (Number(adj && adj.highlights) || 0) / 100;
+        const ev = Number(adj && adj.midtonesEV) || 0;
         const gamma = clamp(Math.pow(2, -ev * 0.56), 0.45, 2.2);
 
         const raw = new Float32Array(256);
@@ -1171,14 +1179,19 @@
           const x = i / 255;
           let y = Math.pow(x, gamma);
 
-          // Smooth shadow recovery/deepening weighted toward low luminance
-          const wS = Math.pow(1 - y, 2.35);
-          const shadowShift = sNorm >= 0 ? sNorm * 0.29 * (0.35 + 0.65 * Math.min(1, y / 0.14)) : sNorm * 0.20;
+          // Selective shadow lift/deepening (exponent 3.0 keeps midtones stable)
+          // Fade negative shadow shifts to 0 at pure black so dark grays are not crushed
+          const wS = Math.pow(1 - y, 3.0);
+          const shadowFade = Math.min(1, y / 0.14);
+          const shadowShift =
+            sNorm >= 0
+              ? sNorm * 0.28 * (0.35 + 0.65 * shadowFade)
+              : sNorm * 0.18 * shadowFade;
           y += wS * shadowShift;
 
-          // Smooth highlight recovery/lift weighted toward high luminance
-          const wH = Math.pow(y, 2.35);
-          const highlightShift = hNorm < 0 ? hNorm * 0.27 : hNorm * 0.22;
+          // Selective highlight recovery/lift (exponent 3.0 avoids darkening midtones/shadows)
+          const wH = Math.pow(y, 3.0);
+          const highlightShift = hNorm < 0 ? hNorm * 0.24 : hNorm * 0.20;
           y += wH * highlightShift;
 
           raw[i] = clamp(y * 255, 0, 255);
@@ -1197,6 +1210,16 @@
 
       // Color-preserving ratio + additive RGB tone-curve application
       function applyToneCurveToPixels(data, lut) {
+        // Fast path: skip processing if LUT is exact identity
+        let isIdentity = true;
+        for (let i = 0; i < 256; i++) {
+          if (lut[i] !== i) {
+            isIdentity = false;
+            break;
+          }
+        }
+        if (isIdentity) return;
+
         for (let i = 0; i < data.length; i += 4) {
           const r = data[i];
           const g = data[i + 1];
@@ -1221,6 +1244,9 @@
 
       function buildTonalPreviewDataUrl(photo) {
         if (!photo || !photo.imgEl || !photo.tonalAdjustments) return '';
+        if (photo.tonalAdjustments.noAdjustmentNeeded) {
+          return photo.objectUrl || '';
+        }
         if (photo._tonalPreviewUrl && photo._tonalPreviewCat === photo.category) {
           return photo._tonalPreviewUrl;
         }
@@ -1935,7 +1961,9 @@
           setTimeout(() => URL.revokeObjectURL(objectUrl), 10000);
 
           const sizeNote = scale < 1 ? `${w}×${h} px (safe cap)` : `${w}×${h} px`;
-          const tweakNote = photo.tonalAdjustments.hasMeaningfulAdjustment
+          const tweakNote = photo.tonalAdjustments.noAdjustmentNeeded
+            ? ' — optimal balance kept'
+            : photo.tonalAdjustments.hasMeaningfulAdjustment
             ? ''
             : ' — minor tweaks only';
           showToast(`Saved ${fileName} (${sizeNote} • ${metaNote})${tweakNote}.`, 'success');
@@ -1982,8 +2010,9 @@
         };
       }
 
-      function computeScoresFromMetrics(metrics, tonalAdj, context) {
+      function computeScoresFromMetrics(metrics, tonalAdj, context, options) {
         const { category, megapixels, isLandscape, aiConfidence, isCompliant } = context;
+        const isPostFixView = !!(options && options.isPostFixView);
         const targetMean = tonalAdj.targetMean;
 
         // 1. Technical Quality (20%): resolution + RMS contrast + blown-highlight penalty
@@ -2073,34 +2102,35 @@
         if (scores.color >= 78) strengths.push('Natural color saturation with minimal unwanted color cast.');
         else if (metrics.castDeviation > 22) suggestions.push('Noticeable color cast — adjust white balance gently toward neutral.');
 
-        if (category === 'food' && metrics.bokehRatio > 1.35) {
-          strengths.push('Pleasing foreground focus with natural background bokeh.');
-        }
-        if ((category === 'exterior' || category === 'interior') && isLandscape) {
-          strengths.push('Wide landscape orientation provides strong context for the location.');
-        } else if (category === 'exterior' && !isLandscape) {
-          suggestions.push('Horizontal (landscape) framing usually showcases architecture and facades more clearly.');
-        }
-
-        // Dynamic tonal guidance with exact slider offsets
-        if (Math.abs(tonalAdj.shadows) >= 12) {
-          suggestions.push(
-            tonalAdj.shadows > 0
-              ? `Lift <strong>Shadows to ${formatSigned(tonalAdj.shadows)}</strong> to recover dark detail (${metrics.blacksClipPct.toFixed(1)}% crushed blacks).`
-              : `Lower <strong>Shadows to ${formatSigned(tonalAdj.shadows)}</strong> to add depth to flat dark areas.`
+        // Dynamic tonal guidance with exact slider offsets (only verified score-improving edits)
+        if (isPostFixView) {
+          suggestions.push('Suggested tonal curve applied — compare <strong>Original vs. Fixed</strong> above before exporting.');
+        } else if (tonalAdj.noAdjustmentNeeded) {
+          strengths.push(
+            tonalAdj.rawRejected
+              ? 'Exposure kept as-is: tested tonal shifts did not improve the overall score.'
+              : 'Balanced tonal range — no exposure, shadow, or highlight change is recommended.'
           );
-        }
-        if (Math.abs(tonalAdj.midtonesEV) >= 0.2) {
-          suggestions.push(
-            `Adjust <strong>Midtones / Exposure by ${formatSigned(tonalAdj.midtonesEV, 1)} EV</strong> (Mean ${Math.round(metrics.meanLum)} → ${targetMean}).`
-          );
-        }
-        if (Math.abs(tonalAdj.highlights) >= 12) {
-          suggestions.push(
-            tonalAdj.highlights < 0
-              ? `Pull <strong>Highlights to ${formatSigned(tonalAdj.highlights)}</strong> to restore bright texture (${metrics.whitesClipPct.toFixed(1)}% blown whites).`
-              : `Lift <strong>Highlights to ${formatSigned(tonalAdj.highlights)}</strong> to brighten dull light regions.`
-          );
+        } else {
+          if (Math.abs(tonalAdj.shadows) >= 8) {
+            suggestions.push(
+              tonalAdj.shadows > 0
+                ? `Lift <strong>Shadows to ${formatSigned(tonalAdj.shadows)}</strong> to recover dark detail (${metrics.blacksClipPct.toFixed(1)}% crushed blacks).`
+                : `Lower <strong>Shadows to ${formatSigned(tonalAdj.shadows)}</strong> to add depth to flat dark areas.`
+            );
+          }
+          if (Math.abs(tonalAdj.midtonesEV) >= 0.1) {
+            suggestions.push(
+              `Adjust <strong>Midtones / Exposure by ${formatSigned(tonalAdj.midtonesEV, 1)} EV</strong> (Mean ${Math.round(metrics.meanLum)} → ${targetMean}).`
+            );
+          }
+          if (Math.abs(tonalAdj.highlights) >= 8) {
+            suggestions.push(
+              tonalAdj.highlights < 0
+                ? `Pull <strong>Highlights to ${formatSigned(tonalAdj.highlights)}</strong> to restore bright texture (${metrics.whitesClipPct.toFixed(1)}% blown whites).`
+                : `Lift <strong>Highlights to ${formatSigned(tonalAdj.highlights)}</strong> to brighten dull light regions.`
+            );
+          }
         }
 
         if (!isCompliant) {
@@ -2116,12 +2146,171 @@
         return { scores, overallScore, uncappedScore, status, strengths, suggestions };
       }
 
+      // Strided downsampled proxy for fast closed-loop tonal candidate search
+      function createProxyImageData(src) {
+        const maxSide = Math.max(src.width, src.height);
+        const step = Math.max(1, Math.floor(maxSide / 128));
+        if (step <= 1) return src;
+        const pw = Math.max(16, Math.floor(src.width / step));
+        const ph = Math.max(16, Math.floor(src.height / step));
+        const data = new Uint8ClampedArray(pw * ph * 4);
+        let outIdx = 0;
+        for (let y = 0; y < ph; y++) {
+          const srcRow = y * step * src.width;
+          for (let x = 0; x < pw; x++) {
+            const srcIdx = (srcRow + x * step) * 4;
+            data[outIdx++] = src.data[srcIdx];
+            data[outIdx++] = src.data[srcIdx + 1];
+            data[outIdx++] = src.data[srcIdx + 2];
+            data[outIdx++] = src.data[srcIdx + 3];
+          }
+        }
+        return { data, width: pw, height: ph };
+      }
+
+      function normalizeTonalTuple(s, ev, h) {
+        let cs = Math.round(clamp(s, -40, 85));
+        let ch = Math.round(clamp(h, -85, 60));
+        let cev = Math.round(clamp(ev, -1.8, 1.8) * 10) / 10;
+        if (Math.abs(cs) < 8) cs = 0;
+        if (Math.abs(ch) < 8) ch = 0;
+        if (Math.abs(cev) < 0.1) cev = 0;
+        return { shadows: cs, midtonesEV: cev, highlights: ch };
+      }
+
+      function getTonalMagnitude(t) {
+        return Math.abs(t.shadows) + Math.abs(t.highlights) + Math.abs(t.midtonesEV) * 50;
+      }
+
+      function buildTonalCandidates(rawAdj, baseMetrics) {
+        const s = rawAdj.shadows;
+        const ev = rawAdj.midtonesEV;
+        const h = rawAdj.highlights;
+        const meanGap = rawAdj.targetMean - baseMetrics.meanLum;
+
+        const rawList = [
+          [s, ev, h],
+          [s * 0.75, ev * 0.75, h * 0.75],
+          [s * 0.5, ev * 0.5, h * 0.5],
+          [s * 0.25, ev * 0.25, h * 0.25],
+          [s, 0, 0],
+          [s * 0.5, 0, 0],
+          [0, 0, h],
+          [0, 0, h * 0.5],
+          [0, ev, 0],
+          [0, ev * 0.5, 0],
+          [s, 0, h],
+          [s * 0.6, 0, h * 0.6],
+          [s, ev, 0],
+          [s * 0.6, ev * 0.6, 0],
+          [0, ev, h],
+          [0, ev * 0.6, h * 0.6],
+          [Math.max(0, s), Math.max(0, ev), Math.max(0, h)],
+          [Math.min(0, s), Math.min(0, ev), Math.min(0, h)]
+        ];
+
+        if (baseMetrics.blacksClipPct >= 2.0 || baseMetrics.shadowAreaPct > 35) {
+          rawList.push([30, 0, 0], [55, 0, 0]);
+        }
+        if (baseMetrics.whitesClipPct >= 2.0 || baseMetrics.highlightAreaPct > 35) {
+          rawList.push([0, 0, -30], [0, 0, -55]);
+        }
+        if (Math.abs(meanGap) >= 12) {
+          const dir = meanGap > 0 ? 1 : -1;
+          rawList.push([0, dir * 0.2, 0], [0, dir * 0.4, 0]);
+        }
+
+        const seen = new Set(['0|0|0']);
+        const out = [];
+        for (const [cs, cev, ch] of rawList) {
+          const t = normalizeTonalTuple(cs, cev, ch);
+          const key = `${t.shadows}|${t.midtonesEV}|${t.highlights}`;
+          if (!seen.has(key)) {
+            seen.add(key);
+            out.push(t);
+          }
+        }
+        return out;
+      }
+
+      // Closed-loop optimizer: only recommend adjustments verified to raise score on full pixels
+      function findBestTonalAdjustment(baseImageData, baseMetrics, rawAdj, origEval, context) {
+        const candidates = buildTonalCandidates(rawAdj, baseMetrics);
+        if (candidates.length === 0) return null;
+
+        // 1. Shortlist top 4 candidates on a fast downsampled proxy
+        const proxyData = createProxyImageData(baseImageData);
+        const origProxyMetrics = extractPixelMetricsFromData(proxyData);
+        const origProxyTonal = computeTonalAdjustments(origProxyMetrics, context.category);
+        const origProxyEval = computeScoresFromMetrics(origProxyMetrics, origProxyTonal, context);
+
+        const proxyScored = [];
+        for (const cand of candidates) {
+          const buf = new Uint8ClampedArray(proxyData.data);
+          applyToneCurveToPixels(buf, computeToneCurveLut(cand));
+          const cMetrics = extractPixelMetricsFromData({
+            data: buf,
+            width: proxyData.width,
+            height: proxyData.height
+          });
+          const cTonal = computeTonalAdjustments(cMetrics, context.category);
+          const cEval = computeScoresFromMetrics(cMetrics, cTonal, context);
+
+          const proxyGain = cEval.uncappedScore - origProxyEval.uncappedScore;
+          const expOk = cEval.scores.exposure >= origProxyEval.scores.exposure - 6;
+          const clipOk = cMetrics.totalClipPct <= origProxyMetrics.totalClipPct + 5.0;
+          if (proxyGain >= 0 && expOk && clipOk) {
+            proxyScored.push({ cand, proxyGain, mag: getTonalMagnitude(cand) });
+          }
+        }
+
+        proxyScored.sort((a, b) => {
+          if (b.proxyGain !== a.proxyGain) return b.proxyGain - a.proxyGain;
+          return a.mag - b.mag;
+        });
+
+        const shortlist = proxyScored.slice(0, 4).map((x) => x.cand);
+        if (shortlist.length === 0) return null;
+
+        // 2. Verify shortlisted candidates on the EXACT full _baseImageData buffer
+        let best = null;
+        for (const cand of shortlist) {
+          const fullBuf = new Uint8ClampedArray(baseImageData.data);
+          applyToneCurveToPixels(fullBuf, computeToneCurveLut(cand));
+          const fixedMetrics = extractPixelMetricsFromData({
+            data: fullBuf,
+            width: baseImageData.width,
+            height: baseImageData.height
+          });
+          const fixedTonalAdj = computeTonalAdjustments(fixedMetrics, context.category);
+          const fixedResult = computeScoresFromMetrics(fixedMetrics, fixedTonalAdj, context, {
+            isPostFixView: true
+          });
+
+          const scoreGain = fixedResult.uncappedScore - origEval.uncappedScore;
+          const expOk = fixedResult.scores.exposure >= origEval.scores.exposure - 4;
+          const clipOk = fixedMetrics.totalClipPct <= baseMetrics.totalClipPct + 4.0;
+          if (scoreGain >= 1 && expOk && clipOk) {
+            const mag = getTonalMagnitude(cand);
+            if (
+              !best ||
+              scoreGain > best.scoreGain ||
+              (scoreGain === best.scoreGain && mag < best.mag)
+            ) {
+              best = { cand, scoreGain, mag, fixedMetrics, fixedTonalAdj, fixedResult };
+            }
+          }
+        }
+
+        return best;
+      }
+
       function evaluatePhoto(photo) {
         const isCompliant = !!(photo.compliance.original && photo.compliance.noText && photo.compliance.subject);
         photo.isCompliant = isCompliant;
 
         const baseMetrics = extractPixelMetricsFromData(photo._baseImageData);
-        const tonalAdjustments = computeTonalAdjustments(baseMetrics, photo.category);
+        const rawTonalAdj = computeTonalAdjustments(baseMetrics, photo.category);
 
         const context = {
           category: photo.category,
@@ -2131,10 +2320,47 @@
           isCompliant
         };
 
-        const origEval = computeScoresFromMetrics(baseMetrics, tonalAdjustments, context);
+        // Baseline score of the unmodified original photo
+        const baseOrigEval = computeScoresFromMetrics(baseMetrics, rawTonalAdj, context);
+
+        // Optimize & verify adjustments so harmful / score-lowering shifts are never suggested
+        const bestFix = findBestTonalAdjustment(
+          photo._baseImageData,
+          baseMetrics,
+          rawTonalAdj,
+          baseOrigEval,
+          context
+        );
+
+        let finalTonalAdj;
+        if (bestFix) {
+          finalTonalAdj = {
+            ...rawTonalAdj,
+            shadows: bestFix.cand.shadows,
+            midtonesEV: bestFix.cand.midtonesEV,
+            highlights: bestFix.cand.highlights,
+            hasMeaningfulAdjustment: true,
+            noAdjustmentNeeded: false,
+            rawRejected: false
+          };
+        } else {
+          finalTonalAdj = {
+            ...rawTonalAdj,
+            shadows: 0,
+            midtonesEV: 0,
+            highlights: 0,
+            hasMeaningfulAdjustment: false,
+            noAdjustmentNeeded: true,
+            rawRejected: rawTonalAdj.hasMeaningfulAdjustment
+          };
+        }
+
+        const origEval = computeScoresFromMetrics(baseMetrics, finalTonalAdj, context, {
+          isPostFixView: false
+        });
 
         photo.metrics = baseMetrics;
-        photo.tonalAdjustments = tonalAdjustments;
+        photo.tonalAdjustments = finalTonalAdj;
         photo.scores = origEval.scores;
         photo.overallScore = origEval.overallScore;
         photo.uncappedScore = origEval.uncappedScore;
@@ -2142,41 +2368,43 @@
         photo.strengths = origEval.strengths;
         photo.suggestions = origEval.suggestions;
 
-        // Real non-destructive re-scoring on the LUT-adjusted pixel buffer
-        const fixedDataCopy = new Uint8ClampedArray(photo._baseImageData.data);
-        const lut = computeToneCurveLut(tonalAdjustments);
-        applyToneCurveToPixels(fixedDataCopy, lut);
-        const fixedImageData = {
-          data: fixedDataCopy,
-          width: photo._baseImageData.width,
-          height: photo._baseImageData.height
-        };
-        const fixedMetrics = extractPixelMetricsFromData(fixedImageData);
-        const fixedTonalAdj = computeTonalAdjustments(fixedMetrics, photo.category);
-        const fixedResult = computeScoresFromMetrics(fixedMetrics, fixedTonalAdj, context);
-
-        // Preserve complete tonal object fields for drawHistogram
-        photo.fixedEval = {
-          metrics: fixedMetrics,
-          tonalAdjustments: {
-            ...fixedTonalAdj,
-            hist: fixedMetrics.hist
-          },
-          scores: fixedResult.scores,
-          overallScore: fixedResult.overallScore,
-          uncappedScore: fixedResult.uncappedScore,
-          status: fixedResult.status,
-          strengths: fixedResult.strengths,
-          suggestions: fixedResult.suggestions,
-          delta: fixedResult.overallScore - origEval.overallScore,
-          uncappedDelta: fixedResult.uncappedScore - origEval.uncappedScore
-        };
-
-        // Invalidate cached preview data URL if category changed
-        if (photo._tonalPreviewCat !== photo.category) {
-          photo._tonalPreviewUrl = null;
-          photo._tonalPreviewCat = null;
+        if (bestFix) {
+          photo.fixedEval = {
+            metrics: bestFix.fixedMetrics,
+            tonalAdjustments: {
+              ...bestFix.fixedTonalAdj,
+              hist: bestFix.fixedMetrics.hist
+            },
+            scores: bestFix.fixedResult.scores,
+            overallScore: bestFix.fixedResult.overallScore,
+            uncappedScore: bestFix.fixedResult.uncappedScore,
+            status: bestFix.fixedResult.status,
+            strengths: bestFix.fixedResult.strengths,
+            suggestions: bestFix.fixedResult.suggestions,
+            delta: bestFix.fixedResult.overallScore - origEval.overallScore,
+            uncappedDelta: bestFix.fixedResult.uncappedScore - origEval.uncappedScore
+          };
+        } else {
+          photo.fixedEval = {
+            metrics: baseMetrics,
+            tonalAdjustments: {
+              ...finalTonalAdj,
+              hist: baseMetrics.hist
+            },
+            scores: origEval.scores,
+            overallScore: origEval.overallScore,
+            uncappedScore: origEval.uncappedScore,
+            status: origEval.status,
+            strengths: origEval.strengths,
+            suggestions: origEval.suggestions,
+            delta: 0,
+            uncappedDelta: 0
+          };
         }
+
+        // Invalidate cached preview data URL on re-evaluation
+        photo._tonalPreviewUrl = null;
+        photo._tonalPreviewCat = null;
       }
 
       // =========================================================================
@@ -2432,24 +2660,45 @@
         const targetMean = adj.targetMean;
 
         // Toggle button state
-        if (showingTonalPreview) {
+        if (adj.noAdjustmentNeeded) {
+          btnToggleTonalPreview.disabled = true;
+          btnToggleTonalPreview.textContent = 'No Fix Needed';
+          btnToggleTonalPreview.title = 'Current exposure already achieves the best score — no tonal shift recommended.';
+          btnToggleTonalPreview.className =
+            'px-2.5 py-1.5 rounded-lg border border-zinc-200 bg-zinc-100 text-[11px] font-bold text-zinc-400 cursor-not-allowed shrink-0';
+        } else if (showingTonalPreview) {
+          btnToggleTonalPreview.disabled = false;
           btnToggleTonalPreview.textContent = 'Show Original';
+          btnToggleTonalPreview.title = 'Switch back to the unmodified original image.';
           btnToggleTonalPreview.className =
             'px-2.5 py-1.5 rounded-lg bg-[#F97316] hover:bg-[#EA580C] text-[11px] font-bold text-white border border-[#F97316] transition cursor-pointer shrink-0';
         } else {
+          btnToggleTonalPreview.disabled = false;
           btnToggleTonalPreview.textContent = 'Preview Fix';
+          btnToggleTonalPreview.title = 'Preview the verified tonal adjustment curve without altering the original score.';
           btnToggleTonalPreview.className =
             'px-2.5 py-1.5 rounded-lg border border-zinc-300 bg-[#F8FAFC] hover:border-[#F97316] text-[11px] font-bold text-[#18181B] transition cursor-pointer shrink-0';
         }
 
         // Impact bar
-        if (fixed) {
+        if (adj.noAdjustmentNeeded) {
+          const skipReason = adj.rawRejected
+            ? 'Tested adjustments were skipped because they did not improve the score'
+            : 'Current lighting already hits the best score';
+          tonalScoreImpactBar.className =
+            'mb-2.5 px-3 py-2 rounded-xl border text-[11px] flex flex-wrap items-center justify-between gap-2 bg-emerald-50 border-emerald-200 text-emerald-900';
+          tonalScoreImpactBar.innerHTML = `
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="font-bold">✓ Optimal balance — keep original:</span>
+              <span class="font-extrabold tabular-nums">${photo.overallScore} / 100 (0 pts)</span>
+            </div>
+            <span class="text-[10px] font-medium text-emerald-800">${skipReason}</span>
+          `;
+        } else if (fixed) {
           const d = fixed.delta;
           const badgeTone =
             d > 0
               ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-              : d < 0
-              ? 'bg-amber-50 border-amber-200 text-amber-900'
               : 'bg-zinc-50 border-zinc-200 text-zinc-700';
 
           const statusChanged = fixed.status.label !== photo.status.label && photo.isCompliant;
@@ -2491,9 +2740,13 @@
           `;
         };
 
-        const midColor = adj.midtonesEV >= 0.2 ? 'bg-[#F97316]' : adj.midtonesEV <= -0.2 ? 'bg-sky-500' : 'bg-zinc-400';
-        const sColor = adj.shadows >= 12 ? 'bg-[#F97316]' : adj.shadows <= -12 ? 'bg-indigo-500' : 'bg-zinc-400';
-        const hColor = adj.highlights <= -12 ? 'bg-sky-500' : adj.highlights >= 12 ? 'bg-[#F97316]' : 'bg-zinc-400';
+        const midColor = adj.midtonesEV >= 0.1 ? 'bg-[#F97316]' : adj.midtonesEV <= -0.1 ? 'bg-sky-500' : 'bg-zinc-400';
+        const sColor = adj.shadows >= 8 ? 'bg-[#F97316]' : adj.shadows <= -8 ? 'bg-indigo-500' : 'bg-zinc-400';
+        const hColor = adj.highlights <= -8 ? 'bg-sky-500' : adj.highlights >= 8 ? 'bg-[#F97316]' : 'bg-zinc-400';
+
+        const midFooterText = adj.noAdjustmentNeeded
+          ? `Mean ${adj.meanLum} • target ${targetMean} (keep)`
+          : `Mean ${adj.meanLum} → ${targetMean} (${formatSigned(adj.levelDelta)} lvl)`;
 
         tonalAdjustmentsGrid.innerHTML = `
           <div class="p-3 rounded-xl bg-zinc-50 border border-zinc-200/80">
@@ -2510,7 +2763,7 @@
               <span class="text-sm font-extrabold tabular-nums text-[#18181B]">${formatSigned(adj.midtonesEV, 1)} EV</span>
             </div>
             ${buildSliderBar(adj.midtonesEV, -1.8, 1.8, midColor)}
-            <p class="text-[10px] text-zinc-500 mt-1.5 tabular-nums">Mean ${adj.meanLum} → ${targetMean} (${formatSigned(adj.levelDelta)} lvl)</p>
+            <p class="text-[10px] text-zinc-500 mt-1.5 tabular-nums">${midFooterText}</p>
           </div>
           <div class="p-3 rounded-xl bg-zinc-50 border border-zinc-200/80">
             <div class="flex items-center justify-between gap-2">
@@ -2527,7 +2780,7 @@
         const photo = photos.find((p) => p.id === activePhotoId);
         if (!photo) return;
 
-        const useFixed = !!(showingTonalPreview && photo.fixedEval);
+        const useFixed = !!(showingTonalPreview && photo.fixedEval && !(photo.tonalAdjustments && photo.tonalAdjustments.noAdjustmentNeeded));
         const displayEval = useFixed ? photo.fixedEval : photo;
         const origTonal = photo.tonalAdjustments;
         const activeTonal = useFixed ? photo.fixedEval.tonalAdjustments : origTonal;
@@ -2571,7 +2824,7 @@
         categoryOverrideGrid.querySelectorAll('.cat-btn').forEach((btn) => {
           const isMatch = btn.dataset.category === photo.category;
           btn.className = isMatch
-            ? 'cat-btn px-3 py-2 rounded-xl border border-[#F97316] bg-orange-50 text-[#18181B] text-xs font-bold text-left transition cursor-pointer shadow-xs'
+            ? 'cat-btn px-3 py-2 rounded-xl border border-[#F97316] bg-orange-50 text-[#18181B] text-xs font-bold text-left transition cursor-pointer shadow-sm'
             : 'cat-btn px-3 py-2 rounded-xl border border-zinc-200 bg-white hover:border-zinc-400 text-zinc-600 text-xs font-semibold text-left transition cursor-pointer';
         });
 
@@ -2611,7 +2864,7 @@
         heroSummaryText.textContent = displayEval.status.summary;
 
         // Clickable Score Delta Pill
-        if (photo.fixedEval) {
+        if (photo.fixedEval && !(photo.tonalAdjustments && photo.tonalAdjustments.noAdjustmentNeeded)) {
           const delta = photo.fixedEval.delta;
           scoreDeltaPill.classList.remove('hidden');
           if (useFixed) {
@@ -2724,6 +2977,11 @@
       }
 
       function toggleTonalPreview() {
+        const photo = photos.find((p) => p.id === activePhotoId);
+        if (!photo || (photo.tonalAdjustments && photo.tonalAdjustments.noAdjustmentNeeded)) {
+          showingTonalPreview = false;
+          return;
+        }
         showingTonalPreview = !showingTonalPreview;
         renderInspector();
       }
@@ -2957,7 +3215,7 @@
           wall.addColorStop(0, '#4A3A2E');
           wall.addColorStop(1, '#2D241E');
           ctx.fillStyle = wall;
-          ctx.fillRect(0, 0, w, 520);
+          ctx.fillRect(0, 520, w, -520);
 
           // Floor
           ctx.fillStyle = '#3B2C20';
@@ -3503,7 +3761,7 @@
         resizeTimer = setTimeout(() => {
           const photo = photos.find((p) => p.id === activePhotoId);
           if (!photo) return;
-          const useFixed = !!(showingTonalPreview && photo.fixedEval);
+          const useFixed = !!(showingTonalPreview && photo.fixedEval && !(photo.tonalAdjustments && photo.tonalAdjustments.noAdjustmentNeeded));
           const tonal = useFixed ? photo.fixedEval.tonalAdjustments : photo.tonalAdjustments;
           try {
             drawHistogram(tonal, useFixed ? photo.tonalAdjustments : null);

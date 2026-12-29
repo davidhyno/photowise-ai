@@ -1880,6 +1880,10 @@
       async function downloadFixedPhoto() {
         const photo = photos.find((p) => p.id === activePhotoId);
         if (!photo || !photo.imgEl || !photo.tonalAdjustments || !btnDownloadFixed) return;
+        if (photo.tonalAdjustments.noAdjustmentNeeded) {
+          showToast('No tonal adjustment needed — keeping the original photo is recommended.', 'info');
+          return;
+        }
 
         const labelSpan = btnDownloadFixed.querySelector('span');
         const originalLabel = labelSpan ? labelSpan.textContent : 'Download Fixed';
@@ -1975,7 +1979,11 @@
             showToast('Could not export the adjusted photo. Please try again.', 'error');
           }
         } finally {
-          btnDownloadFixed.disabled = false;
+          const currentPhoto = photos.find((p) => p.id === activePhotoId);
+          btnDownloadFixed.disabled =
+            !currentPhoto ||
+            !currentPhoto.tonalAdjustments ||
+            !!currentPhoto.tonalAdjustments.noAdjustmentNeeded;
           if (labelSpan) labelSpan.textContent = originalLabel;
         }
       }
@@ -2680,6 +2688,21 @@
             'px-2.5 py-1.5 rounded-lg border border-zinc-300 bg-[#F8FAFC] hover:border-[#F97316] text-[11px] font-bold text-[#18181B] transition cursor-pointer shrink-0';
         }
 
+        // Disable Download Fixed when no tonal change is recommended
+        if (btnDownloadFixed) {
+          if (adj.noAdjustmentNeeded) {
+            btnDownloadFixed.disabled = true;
+            btnDownloadFixed.title = 'No tonal adjustment needed — keeping the original photo is recommended.';
+            btnDownloadFixed.className =
+              'inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-zinc-200 bg-zinc-100 text-[11px] font-bold text-zinc-400 cursor-not-allowed shrink-0';
+          } else {
+            btnDownloadFixed.disabled = false;
+            btnDownloadFixed.title = 'Download the image with suggested tonal adjustments applied locally (preserves original EXIF & GPS metadata)';
+            btnDownloadFixed.className =
+              'inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#18181B] hover:bg-zinc-800 disabled:opacity-55 disabled:cursor-not-allowed text-[11px] font-bold text-white transition cursor-pointer shrink-0';
+          }
+        }
+
         // Impact bar
         if (adj.noAdjustmentNeeded) {
           const skipReason = adj.rawRejected
@@ -3215,7 +3238,7 @@
           wall.addColorStop(0, '#4A3A2E');
           wall.addColorStop(1, '#2D241E');
           ctx.fillStyle = wall;
-          ctx.fillRect(0, 520, w, -520);
+          ctx.fillRect(0, 0, w, 520);
 
           // Floor
           ctx.fillStyle = '#3B2C20';

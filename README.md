@@ -14,11 +14,13 @@ All analysis runs **100% locally inside your browser** (desktop or mobile). Your
 
 * **100% Client-Side & Private:** Runs directly in browser RAM; photos and metadata never leave your device.
 
+* **Full Format Support Including iOS HEIC/HEIF & Smart File Picker:** Accepts **JPG, PNG, WEBP, and HEIC/HEIF** natively or via an on-demand in-browser WebAssembly decoder (`libheif-js` with `heic2any` fallback). The desktop file dialog opens on **All Files** without restrictive filters and detects HEIC containers even if misnamed.
+
 * **Zero-Setup AI Vision (MobileNetV2):** Automatically classifies shots into *Food & Drink*, *Interior Space*, *Exterior & Architecture*, or *General Subject* using TensorFlow.js in the browser (with offline pixel-heuristic fallback).
 
 * **Single-Photo Deep Report:** Displays a live luminance histogram (with clipping breakdown and target markers), 7 weighted criteria, detected strengths, and actionable improvement tips.
 
-* **Tonal Adjustment Advisor, Live `Preview Fix` Re-Scoring & Clean Export:** Estimates concrete **Shadows**, **Midtones (EV & level shift)**, and **Highlights** slider offsets, re-runs the exact pixel scoring engine on the simulated image, displays the real **Original vs. Fixed** Quality Score, histogram, and 7-bar breakdown, and lets you download the adjusted shot locally (**`Download Fixed`**) while **preserving original EXIF & GPS metadata** (with Orientation normalized to upright).
+* **Tonal Adjustment Advisor, Live `Preview Fix` Re-Scoring & Clean Export:** Estimates concrete **Shadows**, **Midtones (EV & level shift)**, and **Highlights** slider offsets, re-runs the exact pixel scoring engine on the simulated image, displays the real **Original vs. Fixed** Quality Score, histogram, and 7-bar breakdown, and lets you download the adjusted shot locally (**`Download Fixed`**) while **preserving original EXIF & GPS metadata** from JPEG, WebP, PNG, and HEIC/HEIF files (with Orientation normalized to upright and HEIC exported as `.jpg`).
 
 * **Multi-Photo Comparison (2–5 shots):** Ranks similar shots side by side, crowns a **#1 Recommended Pick**, explains why it outperformed the runner-up, and shows a projected post-fix score hint (`→ Y (+diff)`) under the **Overall** column for compliant shots.
 
@@ -28,13 +30,13 @@ All analysis runs **100% locally inside your browser** (desktop or mobile). Your
 
 1. **Upload 1 to 5 Photographs**
 
-   * Drag and drop your files into the upload zone (or click *browse files*) in **JPG, PNG, or WEBP** format.
+   * Drag and drop your files into the upload zone (or click *browse files*) in **JPG, PNG, WEBP, or HEIC/HEIF (iOS)** format. The desktop picker defaults to **All Files** so all supported image types stay visible, and format checks run locally by MIME type, extension, and binary header (`ftyp`)—even recognizing misnamed HEIC files saved as `.jpg`.
 
    * To test the app immediately without your own photos, click **Load 3 Sample Shots** in the top-right bar to load three real sample photographs (an architectural landmark, a café dish, and an interior dining room).
 
 2. **Single-Photo Mode vs. Multi-Photo Comparison**
 
-   * **With 1 photo (*Single-Photo Deep Report*):** you receive a full breakdown featuring the luminance histogram, suggested **Shadows / Midtones / Highlights** adjustments, all 7 weighted scores, and actionable tips. Click **Preview Fix** to simulate the tonal curve and see the real recalculated Quality Score and before/after point difference, or **Download Fixed** to save a local copy (preserving original EXIF & GPS metadata from JPEG, WebP, or PNG uploads).
+   * **With 1 photo (*Single-Photo Deep Report*):** you receive a full breakdown featuring the luminance histogram, suggested **Shadows / Midtones / Highlights** adjustments, all 7 weighted scores, and actionable tips. Click **Preview Fix** to simulate the tonal curve and see the real recalculated Quality Score and before/after point difference, or **Download Fixed** to save a local copy (preserving original EXIF & GPS metadata from JPEG, WebP, PNG, or HEIC/HEIF uploads; HEIC/HEIF exports as an upright `.jpg`).
 
    * **With 2–5 photos (*Multi-Photo Comparison*):** the **Ranked Photo Quality Leaderboard** automatically appears at the top, comparing all shots side by side and selecting the **#1 Recommended Pick**. Original scores determine the ranking order, while compliant shots with a tonal gain also display a projected score hint (for example, `→ 80 (+9)`) beneath their **Overall** score.
 
@@ -53,6 +55,8 @@ All analysis runs **100% locally inside your browser** (desktop or mobile). Your
 * **AI Vision Engine (MobileNetV2):** A lightweight neural network that downloads automatically once, runs directly in your browser with zero setup, and recognizes food, beverages, interior spaces, and architectural exteriors.
 
 * **Pixel Heuristic Engine (Offline Ready):** The local mathematical fallback that evaluates sharpness, exposure, color balance, and framing even when offline.
+
+* **Local HEIC/HEIF Decoder (iOS Support):** Converts Apple `.heic` / `.heif` shots in browser memory using your browser's native codec (for example, Safari) or an on-demand WebAssembly decoder (`libheif-js` with `heic2any` fallback) on browsers without built-in HEIC support.
 
 * **Food & Drink / Interior Space / Exterior & Architecture / General Subject:** The 4 scene categories used to calibrate scoring weights, bokeh tolerance, and target exposure levels.
 
@@ -90,7 +94,7 @@ All analysis runs **100% locally inside your browser** (desktop or mobile). Your
 
   * Updates all **7 weighted bars** (`7 Criteria • Fixed vs Original`) with exact before/after point differences (for example, `(+28 vs 54)`) and vertical dark reference ticks marking the original score on each bar.
 
-* **`Download Fixed` (EXIF & GPS Preserved):** Applies the exact same 256-entry tonal LUT locally (up to a safe ~16 MP cap), exports a `-photowise-fixed` copy (`.png` for PNG sources, `.jpg` at 94% quality for JPEG/WebP), and re-injects original **EXIF, GPS coordinates, and XMP metadata** in memory (normalizing the Orientation tag to upright so portrait photos keep their correct display angle). The preview metadata line also displays an **`EXIF + GPS`** or **`EXIF`** badge whenever metadata is detected in the source file.
+* **`Download Fixed` (EXIF & GPS Preserved):** Applies the exact same 256-entry tonal LUT locally (up to a safe ~16 MP cap), exports a `-photowise-fixed` copy (`.png` for PNG sources, `.jpg` at 94% quality for JPEG, WebP, and HEIC/HEIF), and re-injects original **EXIF, GPS coordinates, and XMP metadata** in memory (normalizing the Orientation tag to upright so portrait photos keep their correct display angle). The preview metadata line also displays an **`EXIF + GPS`** or **`EXIF`** badge whenever metadata is detected in the source file.
 
 * **Laplacian Edge Sharpness:** Mathematical measure of edge crispness; higher variance indicates sharper focus and cleaner fine detail.
 
@@ -160,7 +164,12 @@ To turn the histogram into actionable editing numbers, the analyzer also extract
 
 * **Dynamic Tips:** Whenever a meaningful offset is recommended (Shadows or Highlights of at least ±12, or Midtones of at least ±0.2 EV), the exact numbers also appear inside **Issues & Improvement Tips**—and update to reflect any minor residual tweaks during **Preview Fix**.
 
-* **Client-Side Metadata Preservation:** HTML5 `<canvas>` discards metadata during encoding, so **Download Fixed** parses the original **JPEG** (`APP1` Exif/XMP), **WebP** (`EXIF` chunk), or **PNG** (`eXIf` chunk) binary headers directly in RAM, resets the Orientation tag (`0x0112` / `tiff:Orientation`) to `1` to match the upright canvas pixels, and re-injects the segments (including camera info, capture date, and GPS coordinates) into the exported file.
+* **Local HEIC/HEIF Decoding Pipeline (iOS Support):** `.heic` / `.heif` shots (including misnamed files detected via `ftyp` header inspection) are decoded strictly in browser memory with a safe ~16 MP cap using a 3-tier fallback chain:
+  1. **Native browser decoding** (`createImageBitmap`, instant and offline-ready on Safari and systems with native codecs).
+  2. **On-demand `libheif-js` WebAssembly decoder** loaded once in browsers without native HEIC support (requires a one-time connection on the first HEIC/HEIF photo).
+  3. **Automatic `heic2any` fallback** if needed for vendor-specific containers.
+
+* **Client-Side Metadata Preservation:** HTML5 `<canvas>` discards metadata during encoding, so **Download Fixed** parses the original **JPEG** (`APP1` Exif/XMP), **WebP** (`EXIF` chunk), **PNG** (`eXIf` chunk), or **HEIC/HEIF** ISOBMFF (`meta` / `iinf` / `iloc` / `idat` boxes converted into a JPEG `APP1` Exif segment) binary headers directly in RAM, resets the Orientation tag (`0x0112` / `tiff:Orientation`) to `1` to match the upright canvas pixels, and re-injects the segments (including camera info, capture date, and GPS coordinates) into the exported file.
 
 ### Stage 3: Ranking Multiple Photos
 
@@ -181,7 +190,7 @@ When **2 to 5 shots** are uploaded, the ranking engine applies three rules:
 | **Firsthand Original Captures Only** | **Compliance Check #1** flags screenshots, stock images, or collages and caps their score at 58/100. |
 | **No Superimposed Text, Borders, or Watermarks** | **Compliance Check #2** enforces clean, unedited framing without distracting overlays. |
 | **Relevant to a Specific Place or Subject (Not Selfies)** | **AI Vision Engine + Center Saliency + Check #3** verifies a clear exterior, interior, or dish subject. |
-| **Privacy & Metadata Continuity** | **100% Local Browser Execution** keeps photos and GPS data strictly on your device—never transmitted to any server—while **`Download Fixed`** keeps your original EXIF & GPS tags intact locally when you want them for geolocation-aware publishing. |
+| **Privacy & Metadata Continuity** | **100% Local Browser Execution** keeps photos (including iOS HEIC/HEIF) and GPS data strictly on your device—never transmitted to any server—while **`Download Fixed`** keeps your original EXIF & GPS tags intact locally when you want them for geolocation-aware publishing. |
 
 ## 5. Independence, Trademarks & Free-Use Disclaimer
 

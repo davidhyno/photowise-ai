@@ -161,7 +161,8 @@
     <!-- Upload Drop Zone -->
     <section aria-label="Upload photographs">
       <div id="drop-zone" class="relative rounded-2xl border-2 border-dashed border-zinc-300 bg-white p-5 sm:p-6 transition-all duration-150 shadow-sm">
-        <input id="file-input" type="file" accept="image/jpeg,image/png,image/webp" multiple class="hidden" />
+        <!-- No accept filter so desktop OS dialogs default to "All Files" and keep JPG/PNG/WEBP/HEIC visible; types are checked locally -->
+        <input id="file-input" type="file" multiple class="hidden" />
         <div class="flex flex-col sm:flex-row items-center justify-between gap-4">
           <div class="flex items-center gap-4 text-center sm:text-left">
             <div class="hidden sm:flex w-12 h-12 rounded-2xl bg-orange-50 border border-orange-200/80 items-center justify-center text-[#F97316] shrink-0">
@@ -176,7 +177,7 @@
                 Drop 1–5 photos here, or <button id="btn-browse-files" type="button" class="text-[#F97316] hover:text-[#EA580C] underline underline-offset-2 font-bold cursor-pointer">browse files</button>
               </h2>
               <p class="text-xs text-zinc-500 mt-0.5">
-                JPG, PNG, or WEBP • Analyzed 100% locally in browser RAM (zero uploads, complete privacy).
+                JPG, PNG, WEBP, or HEIC/HEIF (iOS) • Analyzed 100% locally in browser RAM (zero uploads, complete privacy).
               </p>
             </div>
           </div>
@@ -471,7 +472,7 @@
         <div>
           <h3 class="text-sm font-bold text-[#18181B] mb-1.5">1. How to Use</h3>
           <ul class="list-disc pl-5 space-y-1.5">
-            <li><strong class="text-[#18181B]">Upload 1–5 Photos:</strong> Drag &amp; drop JPG, PNG, or WEBP shots—or click <strong>Load 3 Sample Shots</strong> to test right away. Everything runs locally inside browser memory with zero server uploads.</li>
+            <li><strong class="text-[#18181B]">Upload 1–5 Photos:</strong> Drag &amp; drop JPG, PNG, WEBP, or HEIC/HEIF (iOS) shots—or click <strong>Load 3 Sample Shots</strong> to test right away. Everything runs locally inside browser memory with zero server uploads.</li>
             <li><strong class="text-[#18181B]">Compare Multiple Shots:</strong> Upload 2 to 5 similar takes to open the <strong>Ranked Photo Quality Leaderboard</strong> and select the strongest <strong>#1 Recommended Pick</strong>.</li>
             <li><strong class="text-[#18181B]">Category Override:</strong> MobileNetV2 automatically detects <em>Food &amp; Drink</em>, <em>Interior Space</em>, or <em>Exterior &amp; Architecture</em> (falling back to <em>General Subject</em> if offline). Override it anytime to recalibrate target exposure (116 for interiors, 128 for outdoor/food) and bokeh tolerance.</li>
           </ul>
@@ -480,7 +481,7 @@
           <h3 class="text-sm font-bold text-[#18181B] mb-1.5">2. Histogram, Tonal Advisor &amp; Clean Download</h3>
           <ul class="list-disc pl-5 space-y-1.5">
             <li><strong class="text-[#18181B]">Luminance Histogram:</strong> Shows tonal distribution across <strong>Shadows (0–63)</strong>, <strong>Midtones (64–191)</strong>, and <strong>Highlights (192–255)</strong>. Separate clipping values report crushed <strong>Blacks (0–5)</strong> and blown <strong>Whites (250–255)</strong>; bars at either edge highlight in red whenever clipping reaches 0.5% or more. Dashed lines compare current <em>Mean</em> (white) to the category <em>Target</em> (emerald).</li>
-            <li><strong class="text-[#18181B]">Suggested Tonal Adjustments, Preview Fix &amp; Download:</strong> Three slider cards estimate starting offsets for <strong>Shadows</strong> (-100 to +100 scale), <strong>Midtones</strong> (EV stops &amp; level delta), and <strong>Highlights</strong> (-100 to +100 scale). Click <strong>Preview Fix</strong> to simulate a non-destructive auto-tone curve and recalculate the live histogram, all 7 sub-scores, and overall Quality Score with the exact before/after delta while keeping the original score saved. Use <strong>Download Fixed</strong> to export a local copy with the suggested curve baked in (up to ~16 MP), preserving original <strong>EXIF &amp; GPS metadata</strong> (JPEG, WebP, and PNG) with the Orientation tag normalized to upright.</li>
+            <li><strong class="text-[#18181B]">Suggested Tonal Adjustments, Preview Fix &amp; Download:</strong> Three slider cards estimate starting offsets for <strong>Shadows</strong> (-100 to +100 scale), <strong>Midtones</strong> (EV stops &amp; level delta), and <strong>Highlights</strong> (-100 to +100 scale). Click <strong>Preview Fix</strong> to simulate a non-destructive auto-tone curve and recalculate the live histogram, all 7 sub-scores, and overall Quality Score with the exact before/after delta while keeping the original score saved. Use <strong>Download Fixed</strong> to export a local copy with the suggested curve baked in (up to ~16 MP; HEIC/HEIF exports as JPG), preserving original <strong>EXIF &amp; GPS metadata</strong> (JPEG, WebP, PNG, and HEIC/HEIF) with the Orientation tag normalized to upright.</li>
           </ul>
         </div>
         <div>
@@ -1554,10 +1555,222 @@
         return null;
       }
 
+      function readUintBE(bytes, pos, size) {
+        if (size <= 0) return 0;
+        let val = 0;
+        for (let i = 0; i < size; i++) {
+          val = val * 256 + bytes[pos + i];
+        }
+        return val;
+      }
+
+      function readIsoBoxHeader(bytes, view, offset, limit) {
+        if (offset + 8 > limit) return null;
+        let size = view.getUint32(offset, false);
+        let headerLen = 8;
+        if (size === 1) {
+          if (offset + 16 > limit) return null;
+          size = readUintBE(bytes, offset + 8, 8);
+          headerLen = 16;
+        } else if (size === 0) {
+          size = limit - offset;
+        }
+        if (size < headerLen || offset + size > limit) return null;
+        return {
+          offset,
+          size,
+          headerLen,
+          dataStart: offset + headerLen,
+          end: offset + size
+        };
+      }
+
+      // Extract EXIF (and GPS) item from HEIC/HEIF ISOBMFF containers (meta -> iinf + iloc)
+      function extractHeicMetadata(bytes) {
+        try {
+          if (bytes.length < 16 || !bytesMatchAscii(bytes, 4, 'ftyp')) return null;
+          const majorBrand = String.fromCharCode(bytes[8], bytes[9], bytes[10], bytes[11]).toLowerCase();
+          if (majorBrand === 'avif' || majorBrand === 'avis') return null;
+
+          const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+          let metaBox = null;
+          let offset = 0;
+          while (offset + 8 <= bytes.length) {
+            const box = readIsoBoxHeader(bytes, view, offset, bytes.length);
+            if (!box) break;
+            if (bytesMatchAscii(bytes, box.offset + 4, 'meta')) {
+              metaBox = box;
+              break;
+            }
+            offset = box.end;
+          }
+          if (!metaBox || metaBox.dataStart + 4 >= metaBox.end) return null;
+
+          // Locate iinf, iloc, and optional idat inside meta (FullBox: skip 4-byte version/flags)
+          let iinfBox = null;
+          let ilocBox = null;
+          let idatDataStart = -1;
+          let pos = metaBox.dataStart + 4;
+          while (pos + 8 <= metaBox.end) {
+            const child = readIsoBoxHeader(bytes, view, pos, metaBox.end);
+            if (!child) break;
+            if (bytesMatchAscii(bytes, child.offset + 4, 'iinf')) iinfBox = child;
+            else if (bytesMatchAscii(bytes, child.offset + 4, 'iloc')) ilocBox = child;
+            else if (bytesMatchAscii(bytes, child.offset + 4, 'idat')) idatDataStart = child.dataStart;
+            pos = child.end;
+          }
+          if (!iinfBox || !ilocBox) return null;
+
+          // Parse iinf to find item IDs whose item_type is 'Exif'
+          const exifItemIds = new Set();
+          const iinfVer = bytes[iinfBox.dataStart];
+          const countPos = iinfBox.dataStart + 4;
+          if (countPos + (iinfVer === 0 ? 2 : 4) > iinfBox.end) return null;
+          const entryCount = iinfVer === 0
+            ? view.getUint16(countPos, false)
+            : view.getUint32(countPos, false);
+          let infePos = countPos + (iinfVer === 0 ? 2 : 4);
+          for (let i = 0; i < entryCount && infePos + 8 <= iinfBox.end; i++) {
+            const infe = readIsoBoxHeader(bytes, view, infePos, iinfBox.end);
+            if (!infe) break;
+            if (bytesMatchAscii(bytes, infe.offset + 4, 'infe') && infe.dataStart + 4 < infe.end) {
+              const infeVer = bytes[infe.dataStart];
+              if (infeVer === 2 && infe.dataStart + 12 <= infe.end) {
+                const itemId = view.getUint16(infe.dataStart + 4, false);
+                if (bytesMatchAscii(bytes, infe.dataStart + 8, 'Exif')) exifItemIds.add(itemId);
+              } else if (infeVer === 3 && infe.dataStart + 14 <= infe.end) {
+                const itemId = view.getUint32(infe.dataStart + 4, false);
+                if (bytesMatchAscii(bytes, infe.dataStart + 10, 'Exif')) exifItemIds.add(itemId);
+              }
+            }
+            infePos = infe.end;
+          }
+          if (exifItemIds.size === 0) return null;
+
+          // Parse iloc to locate the byte extent(s) for the Exif item
+          if (ilocBox.dataStart + 8 > ilocBox.end) return null;
+          const ilocVer = bytes[ilocBox.dataStart];
+          const sizeByte1 = bytes[ilocBox.dataStart + 4];
+          const sizeByte2 = bytes[ilocBox.dataStart + 5];
+          const offsetSize = (sizeByte1 >>> 4) & 0x0F;
+          const lengthSize = sizeByte1 & 0x0F;
+          const baseOffsetSize = (sizeByte2 >>> 4) & 0x0F;
+          const indexSize = (ilocVer === 1 || ilocVer === 2) ? (sizeByte2 & 0x0F) : 0;
+
+          let p = ilocBox.dataStart + 6;
+          if (p + (ilocVer < 2 ? 2 : 4) > ilocBox.end) return null;
+          const itemCount = ilocVer < 2 ? view.getUint16(p, false) : view.getUint32(p, false);
+          p += ilocVer < 2 ? 2 : 4;
+
+          let targetExtents = [];
+          let targetFound = false;
+          for (let i = 0; i < itemCount && p < ilocBox.end; i++) {
+            const idLen = ilocVer < 2 ? 2 : 4;
+            if (p + idLen > ilocBox.end) break;
+            const itemId = ilocVer < 2 ? view.getUint16(p, false) : view.getUint32(p, false);
+            p += idLen;
+
+            let constructionMethod = 0;
+            if (ilocVer === 1 || ilocVer === 2) {
+              if (p + 2 > ilocBox.end) break;
+              constructionMethod = view.getUint16(p, false) & 0x0F;
+              p += 2;
+            }
+            if (p + 2 + baseOffsetSize + 2 > ilocBox.end) break;
+            const dataRefIndex = view.getUint16(p, false);
+            p += 2;
+            const baseOffset = readUintBE(bytes, p, baseOffsetSize);
+            p += baseOffsetSize;
+            const extentCount = view.getUint16(p, false);
+            p += 2;
+
+            const isTarget = !targetFound && exifItemIds.has(itemId) && dataRefIndex === 0;
+            const itemExtents = [];
+            for (let j = 0; j < extentCount; j++) {
+              if (p + indexSize + offsetSize + lengthSize > ilocBox.end) return null;
+              p += indexSize;
+              const extentOffset = readUintBE(bytes, p, offsetSize);
+              p += offsetSize;
+              const extentLength = readUintBE(bytes, p, lengthSize);
+              p += lengthSize;
+              if (isTarget) {
+                itemExtents.push({ constructionMethod, baseOffset, extentOffset, extentLength });
+              }
+            }
+            if (isTarget && itemExtents.length > 0) {
+              targetExtents = itemExtents;
+              targetFound = true;
+              break;
+            }
+          }
+          if (targetExtents.length === 0) return null;
+
+          // Assemble Exif item payload bytes
+          let totalLen = 0;
+          const parts = [];
+          for (const ext of targetExtents) {
+            let start = -1;
+            if (ext.constructionMethod === 0) {
+              start = ext.baseOffset + ext.extentOffset;
+            } else if (ext.constructionMethod === 1 && idatDataStart >= 0) {
+              start = idatDataStart + ext.baseOffset + ext.extentOffset;
+            } else {
+              return null;
+            }
+            const end = start + ext.extentLength;
+            if (start < 0 || ext.extentLength <= 0 || end > bytes.length) return null;
+            parts.push(bytes.subarray(start, end));
+            totalLen += ext.extentLength;
+          }
+          const exifPayload = new Uint8Array(totalLen);
+          let writePos = 0;
+          for (const part of parts) {
+            exifPayload.set(part, writePos);
+            writePos += part.length;
+          }
+          if (exifPayload.length < 12) return null;
+
+          // Build standard JPEG APP1 'Exif\0\0' + TIFF payload
+          let exifBytes = null;
+          if (bytesMatchAscii(exifPayload, 0, EXIF_HEADER)) {
+            exifBytes = exifPayload;
+          } else {
+            const pView = new DataView(exifPayload.buffer, exifPayload.byteOffset, exifPayload.byteLength);
+            const exifTiffOffset = pView.getUint32(0, false);
+            const tiffStart = 4 + exifTiffOffset;
+            if (tiffStart + 8 <= exifPayload.length) {
+              const b0 = exifPayload[tiffStart];
+              const b1 = exifPayload[tiffStart + 1];
+              const validTiff = (b0 === 0x49 && b1 === 0x49) || (b0 === 0x4D && b1 === 0x4D);
+              if (validTiff) {
+                const tiffLen = exifPayload.length - tiffStart;
+                exifBytes = new Uint8Array(EXIF_HEADER.length + tiffLen);
+                for (let i = 0; i < EXIF_HEADER.length; i++) exifBytes[i] = EXIF_HEADER.charCodeAt(i);
+                exifBytes.set(exifPayload.subarray(tiffStart), EXIF_HEADER.length);
+              }
+            }
+          }
+          if (!exifBytes || exifBytes.length + 2 > 65535) return null;
+
+          const norm = normalizeExifOrientationAndCheckGps(exifBytes);
+          return {
+            sourceFormat: 'heic',
+            segments: [buildJpegAppSegment(0xE1, norm.bytes)],
+            pngExifTiff: null,
+            hasExif: true,
+            hasGps: norm.hasGps,
+            hasXmp: false,
+            orientationReset: norm.orientationReset
+          };
+        } catch (_err) {
+          return null;
+        }
+      }
+
       async function extractImageMetadata(file) {
         try {
           if (!file || typeof file.arrayBuffer !== 'function') return null;
-          // Read full file up to 35 MB so trailing WebP EXIF chunks are never missed
+          // Read full file up to 35 MB so trailing WebP EXIF chunks or HEIC meta boxes are never missed
           const slice = file.size > 35 * 1024 * 1024 ? file.slice(0, 2 * 1024 * 1024) : file;
           const buf = await slice.arrayBuffer();
           const bytes = new Uint8Array(buf);
@@ -1566,6 +1779,7 @@
           if (bytes[0] === 0xFF && bytes[1] === 0xD8) return extractJpegMetadata(bytes);
           if (bytesMatchAscii(bytes, 0, 'RIFF') && bytesMatchAscii(bytes, 8, 'WEBP')) return extractWebpMetadata(bytes);
           if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4E && bytes[3] === 0x47) return extractPngMetadata(bytes);
+          if (bytesMatchAscii(bytes, 4, 'ftyp')) return extractHeicMetadata(bytes);
           return null;
         } catch (_err) {
           return null;
@@ -2801,10 +3015,213 @@
         return c.toDataURL('image/jpeg', 0.90);
       }
 
+      // =========================================================================
+      // FILE TYPE VALIDATION & CLIENT-SIDE HEIC / HEIF DECODING (iOS SUPPORT)
+      // =========================================================================
+      const SUPPORTED_EXT_RE = /\.(jpe?g|png|webp|heic|heif)$/i;
+      const HEIC_EXT_RE = /\.(heic|heif)$/i;
+      const HEIC_BRANDS = ['heic', 'heix', 'hevc', 'hevx', 'heim', 'heis', 'hevm', 'hevs', 'mif1', 'msf1'];
+      let libheifPromise = null;
+
+      function isHeicMimeOrExt(file) {
+        if (!file) return false;
+        const type = String(file.type || '').toLowerCase();
+        const name = String(file.name || '').toLowerCase();
+        return (
+          type === 'image/heic' ||
+          type === 'image/heif' ||
+          type === 'image/heic-sequence' ||
+          type === 'image/heif-sequence' ||
+          HEIC_EXT_RE.test(name)
+        );
+      }
+
+      function isSupportedImageFile(file) {
+        if (!file) return false;
+        const type = String(file.type || '').toLowerCase();
+        const name = String(file.name || '').toLowerCase();
+        if (/^image\/(jpeg|jpg|png|webp|heic|heif|heic-sequence|heif-sequence)$/i.test(type)) {
+          return true;
+        }
+        return SUPPORTED_EXT_RE.test(name);
+      }
+
+      async function detectHeicByMagicBytes(file) {
+        try {
+          if (!file || typeof file.slice !== 'function' || file.size < 12) return false;
+          const header = new Uint8Array(await file.slice(0, 32).arrayBuffer());
+          if (!bytesMatchAscii(header, 4, 'ftyp')) return false;
+          const majorBrand = String.fromCharCode(header[8], header[9], header[10], header[11]).toLowerCase();
+          if (majorBrand === 'avif' || majorBrand === 'avis') return false;
+          if (HEIC_BRANDS.includes(majorBrand)) return true;
+          const boxSize = Math.min(header.length, readUintBE(header, 0, 4));
+          for (let pos = 16; pos + 4 <= boxSize; pos += 4) {
+            const brand = String.fromCharCode(header[pos], header[pos + 1], header[pos + 2], header[pos + 3]).toLowerCase();
+            if (HEIC_BRANDS.includes(brand)) return true;
+          }
+          return false;
+        } catch (_err) {
+          return false;
+        }
+      }
+
+      async function getLibheif() {
+        if (libheifPromise) return libheifPromise;
+        libheifPromise = (async () => {
+          const mod = await import('https://cdn.jsdelivr.net/npm/libheif-js@1.23.7/libheif-wasm/libheif-bundle.mjs');
+          const factory = mod && (mod.default || mod);
+          const lib = typeof factory === 'function' ? factory() : factory;
+          if (lib && lib.ready && typeof lib.ready.then === 'function') {
+            await lib.ready;
+          }
+          if (!lib || typeof lib.HeifDecoder !== 'function') {
+            throw new Error('libheif HeifDecoder unavailable');
+          }
+          return lib;
+        })();
+        try {
+          return await libheifPromise;
+        } catch (err) {
+          libheifPromise = null;
+          throw err;
+        }
+      }
+
+      async function decodeHeicWithLibheif(file) {
+        const lib = await getLibheif();
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        const decoder = new lib.HeifDecoder();
+        let images = [];
+        try {
+          images = decoder.decode(bytes);
+          if (!Array.isArray(images) || images.length === 0) {
+            throw new Error('No decodable image found in HEIC container');
+          }
+          // Pick primary image safely (avoiding known Emscripten is_primary() quirks)
+          let primary = null;
+          for (const item of images) {
+            try {
+              if (typeof item.is_primary === 'function' && item.is_primary()) {
+                primary = item;
+                break;
+              }
+            } catch (_e) {}
+          }
+          if (!primary) {
+            primary = images.reduce((best, cur) => {
+              const bestArea = best ? best.get_width() * best.get_height() : 0;
+              const curArea = cur.get_width() * cur.get_height();
+              return curArea > bestArea ? cur : best;
+            }, images[0]);
+          }
+
+          const width = primary.get_width();
+          const height = primary.get_height();
+          if (!width || !height || width * height > 64000000) {
+            throw new Error('HEIC image dimensions exceed safe browser memory limit');
+          }
+
+          const rawCanvas = document.createElement('canvas');
+          rawCanvas.width = width;
+          rawCanvas.height = height;
+          const rawCtx = rawCanvas.getContext('2d');
+          if (!rawCtx) throw new Error('Canvas 2D context unavailable');
+          const imgData = rawCtx.createImageData(width, height);
+
+          await new Promise((resolve, reject) => {
+            primary.display(imgData, (displayData) => {
+              if (!displayData) reject(new Error('libheif display failed'));
+              else resolve();
+            });
+          });
+          rawCtx.putImageData(imgData, 0, 0);
+
+          const MAX_DECODE_PIXELS = 16000000;
+          let outCanvas = rawCanvas;
+          if (width * height > MAX_DECODE_PIXELS) {
+            const scale = Math.sqrt(MAX_DECODE_PIXELS / (width * height));
+            outCanvas = document.createElement('canvas');
+            outCanvas.width = Math.max(64, Math.round(width * scale));
+            outCanvas.height = Math.max(64, Math.round(height * scale));
+            const outCtx = outCanvas.getContext('2d');
+            outCtx.drawImage(rawCanvas, 0, 0, outCanvas.width, outCanvas.height);
+          }
+
+          return await canvasToBlob(outCanvas, 'image/jpeg', 0.95);
+        } finally {
+          for (const item of images) {
+            try {
+              if (item && typeof item.free === 'function') item.free();
+            } catch (_e) {}
+          }
+          try {
+            if (decoder && typeof decoder.free === 'function') decoder.free();
+          } catch (_e) {}
+        }
+      }
+
+      async function decodeHeicWithHeic2Any(file) {
+        if (typeof window.heic2any !== 'function') {
+          await loadExternalScript('https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js', 20000);
+        }
+        if (typeof window.heic2any !== 'function') {
+          throw new Error('heic2any unavailable');
+        }
+        const res = await window.heic2any({
+          blob: file,
+          toType: 'image/jpeg',
+          quality: 0.94
+        });
+        const blob = Array.isArray(res) ? res[0] : res;
+        if (!(blob instanceof Blob)) {
+          throw new Error('heic2any returned invalid output');
+        }
+        return blob;
+      }
+
+      async function decodeHeicFileToJpegBlob(file) {
+        // 1. Try native browser decode first (Safari 17+ / OS codecs — zero download)
+        try {
+          if (typeof createImageBitmap === 'function') {
+            let bmp = null;
+            try {
+              bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+            } catch (_optErr) {
+              bmp = await createImageBitmap(file);
+            }
+            if (bmp && bmp.width > 0 && bmp.height > 0) {
+              const MAX_DECODE_PIXELS = 16000000;
+              const scale = bmp.width * bmp.height > MAX_DECODE_PIXELS
+                ? Math.sqrt(MAX_DECODE_PIXELS / (bmp.width * bmp.height))
+                : 1;
+              const c = document.createElement('canvas');
+              c.width = Math.max(64, Math.round(bmp.width * scale));
+              c.height = Math.max(64, Math.round(bmp.height * scale));
+              const ctx = c.getContext('2d');
+              ctx.drawImage(bmp, 0, 0, c.width, c.height);
+              if (typeof bmp.close === 'function') bmp.close();
+              return await canvasToBlob(c, 'image/jpeg', 0.95);
+            }
+          }
+        } catch (_nativeErr) {
+          // Proceed to client-side WASM decoder
+        }
+
+        // 2. Try libheif-js WASM decoder (handles recent iOS HEIC/HEIF containers locally)
+        try {
+          return await decodeHeicWithLibheif(file);
+        } catch (libErr) {
+          console.warn('libheif-js HEIC decode failed, trying heic2any fallback:', libErr);
+        }
+
+        // 3. Fallback to heic2any
+        return await decodeHeicWithHeic2Any(file);
+      }
+
       async function handleFiles(fileList) {
-        const files = Array.from(fileList || []).filter((f) => /^image\/(jpeg|png|webp)$/i.test(f.type));
+        const files = Array.from(fileList || []).filter(isSupportedImageFile);
         if (files.length === 0) {
-          showToast('Please select JPG, PNG, or WEBP image files.', 'warning');
+          showToast('Please select JPG, PNG, WEBP, or HEIC/HEIF image files.', 'warning');
           return;
         }
         const remaining = MAX_PHOTOS - photos.length;
@@ -2818,13 +3235,45 @@
         }
 
         let loadedCount = 0;
+        let heicNoticeShown = false;
         for (const file of toAdd) {
-          const objectUrl = URL.createObjectURL(file);
+          let objectUrl = null;
+          let isHeic = false;
           try {
-            const [img, metadata] = await Promise.all([
-              loadImageWithTimeout(objectUrl, null, 10000),
-              extractImageMetadata(file)
-            ]);
+            const metadata = await extractImageMetadata(file);
+            isHeic = isHeicMimeOrExt(file) || (await detectHeicByMagicBytes(file));
+            let loadBlob = file;
+
+            if (isHeic) {
+              if (!heicNoticeShown) {
+                showToast('Converting HEIC/HEIF photo locally in your browser...', 'info');
+                heicNoticeShown = true;
+              }
+              loadBlob = await decodeHeicFileToJpegBlob(file);
+            }
+
+            objectUrl = URL.createObjectURL(loadBlob);
+            let img;
+            try {
+              img = await loadImageWithTimeout(objectUrl, null, 12000);
+            } catch (imgErr) {
+              // Handle misnamed HEIC files (e.g., HEIC container saved with .jpg extension)
+              if (!isHeic) {
+                URL.revokeObjectURL(objectUrl);
+                objectUrl = null;
+                isHeic = true;
+                if (!heicNoticeShown) {
+                  showToast('Converting HEIC/HEIF photo locally in your browser...', 'info');
+                  heicNoticeShown = true;
+                }
+                const converted = await decodeHeicFileToJpegBlob(file);
+                objectUrl = URL.createObjectURL(converted);
+                img = await loadImageWithTimeout(objectUrl, null, 12000);
+              } else {
+                throw imgErr;
+              }
+            }
+
             await registerLoadedImage(img, {
               name: file.name,
               objectUrl,
@@ -2834,9 +3283,16 @@
               metadata
             });
             loadedCount++;
-          } catch (_err) {
-            URL.revokeObjectURL(objectUrl);
-            showToast(`Could not load "${file.name}".`, 'error');
+          } catch (err) {
+            if (objectUrl) {
+              try { URL.revokeObjectURL(objectUrl); } catch (_e) {}
+            }
+            console.error('Failed to load image:', file.name, err);
+            if (isHeic) {
+              showToast(`Could not decode HEIC "${file.name}". Check your connection once to load the local decoder, or convert it to JPG.`, 'error');
+            } else {
+              showToast(`Could not load "${file.name}".`, 'error');
+            }
           }
         }
 
